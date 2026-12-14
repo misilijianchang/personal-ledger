@@ -1,0 +1,23 @@
+name: Probe runner availability
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/probe.yml'
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ubuntu ok"; uname -a
+
+  macos-intel:
+    runs-on: macos-13
+    steps:
+      - run: echo "macos-13 ok"; sw_vers
+
+  macos-latest:
+    runs-on: macos-latest
+    steps:
+      - run: echo "macos-latest ok"; sw_vers; uname -m
