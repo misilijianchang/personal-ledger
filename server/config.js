@@ -28,6 +28,12 @@ loadEnvFile(path.join(ROOT, '.env.local'));
 
 const bool = (v, dflt) => (v === undefined || v === '' ? dflt : /^(1|true|yes|on)$/i.test(String(v)));
 
+/**
+ * 可写数据目录。命令行版就是项目根目录；
+ * 桌面版（Electron）安装目录是只读的，会把 LEDGER_HOME 指到用户数据目录。
+ */
+const DATA_HOME = process.env.LEDGER_HOME ? path.resolve(process.env.LEDGER_HOME) : ROOT;
+
 /* 应用版本：取 package.json 的 version，可用 APP_VERSION 覆盖 */
 const pkg = (function () {
   try {
@@ -67,6 +73,7 @@ function latestSourceTime() {
 
 const config = {
   root: ROOT,
+  dataHome: DATA_HOME,
   env: process.env.NODE_ENV || 'development',
 
   app: {
@@ -99,7 +106,7 @@ const config = {
   /* mysqldump 自动备份 */
   backup: {
     enabled: bool(process.env.BACKUP_ENABLED, true),
-    dir: process.env.BACKUP_DIR || path.join(ROOT, 'backups'),
+    dir: process.env.BACKUP_DIR || path.join(DATA_HOME, 'backups'),
     keep: Math.max(1, Number(process.env.BACKUP_KEEP || 14)),
     time: /^\d{1,2}:\d{2}$/.test(String(process.env.BACKUP_TIME || '')) ? process.env.BACKUP_TIME : '03:00'
   },

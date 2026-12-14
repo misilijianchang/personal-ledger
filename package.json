@@ -4,13 +4,21 @@
   "private": true,
   "description": "个人资金台账管家 —— 房贷试算 / 贷款计划 / 现金流台账 / 资料与日程，Node + MySQL 应用包",
   "type": "commonjs",
-  "main": "server/index.js",
+  "main": "desktop/main.js",
+  "author": {
+    "name": "ljc",
+    "email": "ljc@users.noreply.github.com"
+  },
   "engines": {
     "node": ">=18.17"
   },
   "scripts": {
     "start": "node server/index.js",
     "dev": "node scripts/dev.js",
+    "desktop": "electron .",
+    "icon": "node desktop/make-icon.js",
+    "dist:win": "electron-builder --win --x64",
+    "dist:dir": "electron-builder --win --x64 --dir",
     "db:init": "node scripts/init-db.js",
     "db:check": "node scripts/check-db.js",
     "db:backup": "node scripts/backup.js",
@@ -20,5 +28,61 @@
   "dependencies": {
     "express": "^4.21.2",
     "mysql2": "^3.11.5"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.ljc.ledger.desktop",
+    "productName": "资金台账",
+    "copyright": "个人使用",
+    "asar": false,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist/desktop",
+      "buildResources": "desktop"
+    },
+    "files": [
+      "package.json",
+      "desktop/**/*",
+      "!desktop/make-icon.js",
+      "server/**/*",
+      "public/**/*",
+      "sql/**/*",
+      "scripts/**/*",
+      "node_modules/**/*",
+      "!.env",
+      "!.env.local",
+      "!**/*.map"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "desktop/icon.ico",
+      "artifactName": "资金台账-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "资金台账",
+      "uninstallDisplayName": "资金台账 ${version}",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "资金台账-便携版-${version}.${ext}",
+      "requestExecutionLevel": "user"
+    }
   }
 }

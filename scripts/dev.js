@@ -21,8 +21,8 @@ const { findMysqld, findBinary } = require('../server/lib/mysql-bin');
 
 const HOST = config.db.host;
 const PORT = config.db.port;
-const DATA_DIR = path.join(config.root, '.data', 'mysql');
-const LOG_FILE = path.join(config.root, '.data', 'mysql.err.log');
+const DATA_DIR = path.join(config.dataHome, '.data', 'mysql');
+const LOG_FILE = path.join(config.dataHome, '.data', 'mysql.err.log');
 
 let mysqlProc = null;
 let shuttingDown = false;
@@ -152,12 +152,22 @@ function stopMysql() {
     }
     startMysql(mysqld);
     await waitPort(HOST, PORT, 90000);
-    log('MySQL 已就绪（数据目录 .data/mysql）');
+    log('MySQL 已就绪（数据目录 ' + DATA_DIR + '）');
   }
 
   process.on('exit', stopMysql);
   process.on('SIGINT', function () { process.exit(0); });
   process.on('SIGTERM', function () { process.exit(0); });
+
+  /* 桌面壳（Electron）退出时会发这条消息，先优雅关掉 MySQL 再退 */
+  if (process.send) {
+    process.on('message', function (msg) {
+      if (msg !== 'shutdown') return;
+      log('收到关闭指令，正在停止本地 MySQL…');
+      stopMysql();
+      process.exit(0);
+    });
+  }
 
   require('../server/index.js');
 })().catch(function (err) {
