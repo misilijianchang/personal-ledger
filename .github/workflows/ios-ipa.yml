@@ -17,9 +17,9 @@ on:
 jobs:
   build:
     name: Compile & package
-    # 用 Intel 规格。macos-14 默认会解析成 arm64 大规格 runner，
-    # 免费账号不支持，任务会被直接取消（configuration is not supported）。
-    runs-on: macos-13
+    # 用 macos-latest。实测：macos-13 已退役（任务排队永远分配不到），
+    # macos-14 在免费账号会被解析成 arm64 大规格 runner 而直接取消。
+    runs-on: macos-latest
     timeout-minutes: 25
 
     steps:
