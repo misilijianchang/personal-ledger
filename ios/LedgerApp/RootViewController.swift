@@ -49,6 +49,26 @@ final class RootViewController: UIViewController {
         }
     }
 
+    /// WKWebView 里 env(safe-area-inset-*) 并不总是有值（灵动岛机型常见为 0），
+    /// 所以由原生把 safeAreaInsets 写进页面的 --sat / --sab，CSS 直接用这两个变量。
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        syncSafeAreaInsets()
+    }
+
+    private func syncSafeAreaInsets() {
+        guard webView != nil else { return }
+        let top = max(0, view.safeAreaInsets.top)
+        let bottom = max(0, view.safeAreaInsets.bottom)
+        // 保留一位小数，避免 59.0000001 之类
+        let js = """
+        (function(){var s=document.documentElement.style;
+        s.setProperty('--sat','\(String(format: "%.1f", top))px');
+        s.setProperty('--sab','\(String(format: "%.1f", bottom))px');})();
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     // MARK: - 子视图
 
     private func configureWebView() {
@@ -64,7 +84,7 @@ final class RootViewController: UIViewController {
         webView.allowsLinkPreview = false
         webView.backgroundColor = Self.bg
         webView.isOpaque = false
-        // 让页面自己用 env(safe-area-inset-*) 处理刘海，WebView 不再二次内缩
+        // 页面自己处理刘海：CSS 用 --sat/--sab（原生注入，兜底 env()），WebView 不再二次内缩
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.backgroundColor = Self.bg
 
@@ -262,6 +282,8 @@ extension RootViewController: WKNavigationDelegate {
         webView.scrollView.refreshControl?.endRefreshing()
         progressBar.progress = 1
         progressBar.isHidden = true
+        // 每次新文档都要重新注入，再撤掉启动遮罩，避免看到顶栏先贴边再跳下来
+        syncSafeAreaInsets()
         if !didFinishFirstLoad {
             hideOverlays()
         }

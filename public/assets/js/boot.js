@@ -8,6 +8,23 @@
   }
 })();
 
+/* 安全区自检：桌面浏览器里用 ?sat=59&sab=34 手动模拟灵动岛 / 手势区，方便调排版。
+   真机与 iOS 壳不传参时不受影响；壳里原生注入的 --sat/--sab 会覆盖这里的值。 */
+(function () {
+  try {
+    var q = new URLSearchParams(location.search);
+    var s = document.documentElement.style;
+    var pick = function (k) {
+      if (!q.has(k)) return null;
+      var n = parseFloat(q.get(k));
+      return isNaN(n) ? null : Math.max(0, Math.min(120, n));
+    };
+    var sat = pick('sat'), sab = pick('sab');
+    if (sat !== null) s.setProperty('--sat', sat + 'px');
+    if (sab !== null) s.setProperty('--sab', sab + 'px');
+  } catch (e) { /* 老浏览器无 URLSearchParams 时忽略 */ }
+})();
+
 /* 登录页版本标识：版本号与构建时间由服务端 /api/health 提供，避免页面里硬编码过期 */
 (function () {
   function fill(app, extra) {
