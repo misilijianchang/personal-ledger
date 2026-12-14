@@ -1,0 +1,19 @@
+# 保证跨平台换行一致：macOS 上构建时，CRLF 的 .sh 会直接报 bad interpreter。
+* text=auto
+
+*.sh    text eol=lf
+*.swift text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.js    text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.plist text eol=lf
+*.sql   text eol=lf
+*.css   text eol=lf
+*.html  text eol=lf
+
+*.png binary
+*.ico binary
+*.ipa binary
+*.zip binary

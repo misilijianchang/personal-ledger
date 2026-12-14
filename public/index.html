@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>个人资金台账管家 · 房贷 / 现金流</title>
+<script src="/assets/js/boot.js"></script>
+<link rel="stylesheet" href="/assets/css/app.css">
+<meta name="theme-color" content="#c3412a">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<!-- 可安装到手机主屏（iOS Safari / Android Chrome） -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="资金台账">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+</head>
+<body>
+
+<div id="dbBanner" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v6"/><path d="M12 16.6v.1"/></svg>
+  <div><b>数据库连接异常：</b><span id="dbBannerText">—</span></div>
+</div>
+
+<div class="login-screen" id="loginPage">
+  <div class="login-bg"><i></i><i></i><i></i></div>
+  <div class="login-box">
+    <div class="login-brand">
+      <div class="login-logo">资</div>
+      <h1>个人资金台账管家</h1>
+      <p>房贷 · 现金流 · 资金台账，一处算清</p>
+      <p class="login-setup-tip" id="loginSetupTip" hidden>首次使用，请设置一个 4-8 位数字密码</p>
+    </div>
+    <div class="login-field" id="loginUserWrap">
+      <label for="loginUser" id="loginUserLabel">用户名</label>
+      <input id="loginUser" type="text" maxlength="32" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="请输入用户名" aria-label="用户名">
+    </div>
+    <div class="login-field">
+      <label id="loginPwdLabel" for="loginPwd">访问密码</label>
+      <input id="loginPwd" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" enterkeyhint="go" placeholder="请输入 4-8 位数字密码" aria-label="访问密码">
+    </div>
+    <div class="login-field" id="loginPwd2Wrap" hidden>
+      <label for="loginPwd2">确认密码</label>
+      <input id="loginPwd2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="再次输入密码" aria-label="确认密码">
+    </div>
+    <div class="login-row" id="loginRow">
+      <label for="loginRemember"><input type="checkbox" id="loginRemember">7 天内免登录</label>
+      <span id="loginMode">账户密码登录</span>
+    </div>
+    <div class="login-err" id="loginErr"></div>
+    <button class="login-btn" type="button" id="loginOk">进入台账</button>
+    <div class="login-foot">
+      <b>说明：</b>密码经 scrypt 加盐后保存在服务端 MySQL，登录状态由 HttpOnly 会话 Cookie 校验；台账数据同样存放在数据库，换设备用同一地址登录即可。
+    </div>
+    <div class="login-ver">
+      <span class="login-ver-tag" id="loginVer">v1.0.0</span>
+      <span class="login-ver-sep" aria-hidden="true"></span>
+      <span class="login-ver-build" id="loginVerBuild">构建 —</span>
+    </div>
+  </div>
+</div>
+
+<div class="shell">
+  <aside class="sidebar">
+    <div class="side-brand">
+      <div class="logo">资</div>
+      <div>
+        <h1>个人资金台账管家</h1>
+        <p>房贷 · 现金流 · 台账</p>
+      </div>
+    </div>
+
+    <div class="side-label">工作台</div>
+
+    <nav class="side-nav" id="tabs" aria-label="主导航">
+      <button class="tab on" type="button" data-page="home" data-menu="home">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.8"/><rect x="13" y="3.5" width="7.5" height="4.6" rx="1.8"/><rect x="13" y="10.8" width="7.5" height="9.7" rx="1.8"/><rect x="3.5" y="13.6" width="7.5" height="6.9" rx="1.8"/></svg></span>
+        <span class="tab-txt"><b>工作台</b><i>负债与现金流总览</i></span>
+      </button>
+      <button class="tab" type="button" data-page="calc" data-menu="calc">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 6.5h8M8 11h2m4 0h2M8 15.5h2m4 0h2"/></svg></span>
+        <span class="tab-txt"><b>房贷利率试算</b><i>组合贷 · 等额本息</i></span>
+      </button>
+      <button class="tab" type="button" data-page="loans" data-menu="loans">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v9h14v-9"/><path d="M9.5 19v-5h5v5"/></svg></span>
+        <span class="tab-txt"><b>我的贷款</b><i>还款计划与状态</i></span>
+      </button>
+      <button class="tab" type="button" data-page="cash" data-menu="cash">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M2.5 10.5h19"/><path d="M17 15.5h2.5"/></svg></span>
+        <span class="tab-txt"><b>我的现金流</b><i>逐月收支台账</i></span>
+      </button>
+
+      <button class="tab tab-group" type="button" data-page="docs" data-menu="docs" aria-expanded="false">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h3.6l1.9 2.2H19a2 2 0 0 1 2 2v7.6a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 16.8Z"/></svg></span>
+        <span class="tab-txt"><b>我的资料</b><i>文档 · 测试 · 环境</i></span>
+        <span class="tab-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></span>
+      </button>
+      <div class="side-sub" id="subDocs" hidden>
+        <button class="sub-tab" type="button" data-page="docs-save" data-menu="docs">
+          <span class="sub-name">文档保存</span><em class="sub-num" data-count="docs">0</em>
+        </button>
+        <button class="sub-tab" type="button" data-page="docs-test" data-menu="docs">
+          <span class="sub-name">测试资料</span><em class="sub-num" data-count="testDocs">0</em>
+        </button>
+        <button class="sub-tab" type="button" data-page="docs-env" data-menu="docs">
+          <span class="sub-name">环境地址</span><em class="sub-num" data-count="envs">0</em>
+        </button>
+      </div>
+
+      <button class="tab" type="button" data-page="calendar" data-menu="calendar">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.6h17M8 3v4M16 3v4"/><path d="M7.5 13.2h2m5 0h2M7.5 16.8h2m5 0h2"/></svg></span>
+        <span class="tab-txt"><b>日程安排</b><i>还款 · 记账 · 待办</i></span>
+      </button>
+      <button class="tab" type="button" data-page="settings" data-menu="settings">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3v2.6M12 18.4V21M3 12h2.6M18.4 12H21M5.6 5.6l1.9 1.9M16.5 16.5l1.9 1.9M18.4 5.6l-1.9 1.9M7.5 16.5l-1.9 1.9"/></svg></span>
+        <span class="tab-txt"><b>设置</b><i>皮肤 · 备份 · 权限</i></span>
+      </button>
+    </nav>
+
+    <div class="side-tip">
+      <b>小提示</b>
+      <p>台账存放在服务端 MySQL，登录后自动同步；换设备打开同一地址登录即可。</p>
+    </div>
+
+    <div class="side-foot">
+      <div class="side-date"><span>今天</span><b class="tb-date" id="tbDate">—</b></div>
+      <button class="side-logout" type="button" id="btnLogout">退出登录</button>
+      <p class="side-note">数据存于 MySQL，改动自动同步。</p>
+    </div>
+  </aside>
+
+  <div class="main-area">
+  <header class="topbar">
+    <div class="tb-tip" id="tbSync" data-state="idle"><i></i><span id="tbSyncText">连接数据库…</span></div>
+    <div class="actions">
+      <button class="btn ghost" id="btnSample">填入示例</button>
+      <button class="btn ghost" id="btnTemplate">下载参数模板</button>
+      <button class="btn ghost" id="btnImport">导入数据</button>
+      <button class="btn ghost" id="btnBackup">备份</button>
+      <button class="btn primary" id="btnExportCsv">导出还款计划 CSV</button>
+      <input type="file" id="fileInput" accept=".json,.xlsx,.xlsm,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    </div>
+  </header>
+
+<main class="wrap">
+
+  <section class="page" id="page-calc">
+  <div class="rate-ref">
+    <span class="tag">参考利率</span>
+    <span>公积金首套 5 年以上 <b>2.60%</b>（二套 3.075%）</span>
+    <span>·</span>
+    <span>5 年期以上 LPR <b>3.50%</b>，商贷常见执行 <b>3.00%</b> 左右</span>
+    <span class="src">数据截至 2026-12，仅供默认值参考，实际以贷款合同利率为准</span>
+  </div>
+
+  <div class="layout">
+    <aside class="col-left">
+      <section class="card">
+        <div class="card-head">
+          <h2>贷款参数</h2>
+          <span class="hint">修改即实时重算</span>
+        </div>
+
+        <div class="seg" id="segLoanType">
+          <button type="button" data-v="combo" class="on">组合贷</button>
+          <button type="button" data-v="gjj">纯公积金</button>
+          <button type="button" data-v="sy">纯商贷</button>
+        </div>
+
+        <div class="loan-block" data-loan="gjj">
+          <div class="lb-head"><i class="dot d-gjj"></i>住房公积金贷款<span class="lb-tag">首套 2.60% 起</span></div>
+          <div class="field">
+            <label>贷款金额</label>
+            <div class="input-unit"><input id="gjjAmount" type="number" min="0" step="1000"><span>元</span></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>年利率（%）</label><input id="gjjRate" type="number" min="0" max="24" step="0.01"></div>
+            <div class="field"><label>期限（年）</label><input id="gjjYears" type="number" min="1" max="40" step="1"></div>
+          </div>
+        </div>
+
+        <div class="loan-block" data-loan="sy">
+          <div class="lb-head"><i class="dot d-sy"></i>商业性个人住房贷款<span class="lb-tag">LPR 3.50%</span></div>
+          <div class="field">
+            <label>贷款金额</label>
+            <div class="input-unit"><input id="syAmount" type="number" min="0" step="1000"><span>元</span></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>年利率（%）</label><input id="syRate" type="number" min="0" max="24" step="0.01"></div>
+            <div class="field"><label>期限（年）</label><input id="syYears" type="number" min="1" max="40" step="1"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>还款方式</label>
+          <div class="radio-row">
+            <label class="radio"><input type="radio" name="method" value="equal_payment" checked><span>等额本息</span></label>
+            <label class="radio"><input type="radio" name="method" value="equal_principal"><span>等额本金</span></label>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <div class="field"><label>首期还款日</label><input id="startDate" type="date"></div>
+          <div class="field"><label>已还期数</label><input id="paidPeriods" type="number" min="0" step="1" value="0"></div>
+        </div>
+        <p class="tip">已还期为中途接手场景：填 0 从第 1 期算起；填 N 则前 N 期标记为已还。</p>
+      </section>
+    </aside>
+
+    <section class="col-right">
+      <div class="res-grid">
+        <div class="res-card" id="cardGjj">
+          <h3><i class="dot d-gjj"></i>住房公积金贷款<span class="rc-tag" id="rcGjjTag">—</span></h3>
+          <div class="res-mid">
+            <div style="min-width:0">
+              <div class="res-big" id="rGjjTotal">—</div>
+              <div class="res-cap">总还款额 = 本金 + 利息</div>
+            </div>
+          </div>
+          <div class="res-items">
+            <div class="res-item"><span>贷款本金</span><b id="rGjjPrincipal">—</b></div>
+            <div class="res-item"><span>利息总额</span><b id="rGjjInterest">—</b></div>
+            <div class="res-item"><span>月供</span><b id="rGjjMonthly">—</b></div>
+            <div class="res-item"><span>剩余年限</span><b id="rGjjYears">—</b></div>
+          </div>
+        </div>
+
+        <div class="res-card sy" id="cardSy">
+          <h3><i class="dot d-sy"></i>商业性住房贷款<span class="rc-tag" id="rcSyTag">—</span></h3>
+          <div class="res-mid">
+            <div style="min-width:0">
+              <div class="res-big" id="rSyTotal">—</div>
+              <div class="res-cap">总还款额 = 本金 + 利息</div>
+            </div>
+          </div>
+          <div class="res-items">
+            <div class="res-item"><span>贷款本金</span><b id="rSyPrincipal">—</b></div>
+            <div class="res-item"><span>利息总额</span><b id="rSyInterest">—</b></div>
+            <div class="res-item"><span>月供</span><b id="rSyMonthly">—</b></div>
+            <div class="res-item"><span>剩余年限</span><b id="rSyYears">—</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="res-sum">
+        <span>合计总还款<b id="rAllTotal">—</b></span>
+        <span>本金<b id="rAllPrincipal">—</b></span>
+        <span>利息<b id="rAllInterest">—</b></span>
+        <span>月供<b id="rAllMonthly">—</b></span>
+        <span class="sep"></span>
+        <span>提前还款节省<b class="save" id="kSaved">—</b><span id="kSavedSub" class="save-sub"></span></span>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>提前还款测算</h2>
+          <button class="btn small" id="btnAddPrepay" type="button">+ 添加一笔</button>
+        </div>
+
+        <div class="prepay-form" id="prepayForm" hidden>
+          <div class="grid4">
+            <div class="field">
+              <label>第几期之后</label>
+              <input id="ppPeriod" type="number" min="1" step="1" placeholder="如 24">
+            </div>
+            <div class="field">
+              <label>金额（元）</label>
+              <input id="ppAmount" type="number" min="0" step="10000" placeholder="如 100000">
+            </div>
+            <div class="field">
+              <label>还款方式</label>
+              <select id="ppMode">
+                <option value="shorten">缩短期限，月供不变</option>
+                <option value="reduce">减少月供，期限不变</option>
+              </select>
+            </div>
+            <div class="field" id="ppLoanWrap">
+              <label>针对贷款</label>
+              <select id="ppLoan">
+                <option value="sy">商贷</option>
+                <option value="gjj">公积金</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn ghost small" id="btnCancelPrepay" type="button">取消</button>
+            <button class="btn primary small" id="btnConfirmPrepay" type="button">确认添加</button>
+          </div>
+        </div>
+
+        <div class="prepay-list" id="prepayList"></div>
+        <div class="compare" id="prepayCompare" hidden></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>还款结构与余额</h2>
+          <div class="legend">
+            <span><i class="sw s-principal"></i>本金</span>
+            <span><i class="sw s-interest"></i>利息</span>
+            <span><i class="sw s-prepay"></i>提前还款</span>
+            <span><i class="sw s-balance"></i>剩余本金</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-box">
+            <div class="chart-title">每年还款构成（元）</div>
+            <div id="chartYear"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-title">剩余本金变化（元）</div>
+            <div id="chartBalance"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>还款明细</h2>
+          <div class="filters">
+            <select id="filterYear"><option value="all">全部年份</option></select>
+            <select id="filterLoan">
+              <option value="all">合计</option>
+              <option value="gjj">公积金</option>
+              <option value="sy">商贷</option>
+            </select>
+            <input id="filterKw" placeholder="搜索期数 / 年份">
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="scheduleTable">
+            <thead>
+              <tr>
+                <th>期数</th>
+                <th>还款日</th>
+                <th>月供</th>
+                <th>本金</th>
+                <th>利息</th>
+                <th>提前还款</th>
+                <th>剩余本金</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="table-note" id="tableNote">—</p>
+      </section>
+    </section>
+  </div>
+  </section>
+
+  <section class="page" id="page-loans" hidden>
+    <div class="page-head">
+      <div>
+        <h2>我的贷款</h2>
+        <p>导入银行还款计划后自动汇总；还款日一过即记为已还，剩余本金 / 期数 / 年限随当天日期自动顺延</p>
+      </div>
+      <div class="hd-actions">
+        <button class="btn ghost" type="button" id="btnLoanTemplate">下载导入模板</button>
+        <button class="btn ghost" type="button" id="btnLoanFromCalc">按试算方案生成</button>
+        <button class="btn primary" type="button" id="btnLoanImport">导入贷款数据</button>
+        <input type="file" id="loanFileInput" accept=".xlsx,.xlsm" hidden>
+      </div>
+    </div>
+
+    <div class="loan-cards" id="loanCards"></div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>还款记录</h2>
+        <div class="filters">
+          <select id="loanFilterType">
+            <option value="all">全部贷款</option>
+            <option value="gjj">公积金</option>
+            <option value="sy">商贷</option>
+          </select>
+          <select id="loanFilterStatus">
+            <option value="all">全部状态</option>
+            <option value="paid">已还</option>
+            <option value="due">未还</option>
+            <option value="overdue">逾期</option>
+            <option value="settled">已结清</option>
+          </select>
+          <input id="loanFilterKw" placeholder="搜索日期 / 金额">
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="loanTable">
+          <thead>
+            <tr>
+              <th>贷款类型</th>
+              <th>还款日期</th>
+              <th>应还本金</th>
+              <th>应还利息</th>
+              <th>应还合计</th>
+              <th>本金余额</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="table-note" id="loanNote">尚未导入数据。可先「下载导入模板」，填好银行还款计划后导入。</p>
+    </section>
+  </section>
+
+  <section class="page" id="page-cash" hidden>
+    <div class="page-head">
+      <div>
+        <h2>我的现金流</h2>
+        <p>2026-12-20 起每月 20 日一条记录，收入记正值、支出记负值，14 个字段逐月可改，净现金流与余额自动滚动</p>
+      </div>
+      <div class="hd-actions">
+        <button class="btn primary" type="button" id="btnCashFillOpen">批量填写月度金额</button>
+        <button class="btn ghost" type="button" id="btnLock"><span id="lockLabel">解锁金额</span></button>
+        <button class="btn ghost" type="button" id="btnSetPwd">修改密码</button>
+        <button class="btn ghost" type="button" id="btnCashReset">恢复默认金额</button>
+      </div>
+    </div>
+
+    <div class="cash-hero">
+      <div class="cash-card accent">
+        <div class="ck-label">当前现金流余额</div>
+        <div class="ck-val" id="cashBalance">—</div>
+        <div class="ck-sub" id="cashBalanceSub">—</div>
+      </div>
+      <div class="cash-card">
+        <div class="ck-label">台账覆盖区间</div>
+        <div class="ck-val" id="cashRange" style="font-size:19px">—</div>
+        <div class="ck-sub" id="cashRangeSub">—</div>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>现金流台账</h2>
+        <span class="hint" id="cashLedgerNote">—</span>
+      </div>
+      <div class="link-bar">
+        <label for="chkLoanSync"><input type="checkbox" id="chkLoanSync"><span>还房贷随「我的贷款」还款计划自动同步</span></label>
+        <span class="link-hint" id="loanSyncNote">—</span>
+        <button class="btn ghost" type="button" id="btnCashLoanFill">按还款计划回填</button>
+      </div>
+      <div class="ledger-wrap" id="cashLedgerWrap">
+        <table class="ledger" id="cashLedger">
+          <thead>
+            <tr>
+              <th class="c-date">期次 / 日期</th>
+              <th class="g-in">工资</th>
+              <th class="g-in">年终奖</th>
+              <th class="g-in">出差补贴</th>
+              <th class="g-in">房租收入</th>
+              <th class="g-in">理财收益</th>
+              <th class="g-in">其他收入</th>
+              <th class="g-out">还房贷</th>
+              <th class="g-out">日常开支</th>
+              <th class="g-out">社保开支</th>
+              <th class="g-out">车险</th>
+              <th class="g-out">子女花费</th>
+              <th class="g-out">交通出行</th>
+              <th class="g-out">医疗健康</th>
+              <th class="g-out">其他支出</th>
+              <th class="g-sum">月净现金流</th>
+              <th class="g-sum">本月现金流余额</th>
+            </tr>
+          </thead>
+          <tbody id="cashLedgerBody"></tbody>
+        </table>
+      </div>
+      <p class="table-note">收入为正值、支出为负值；「月净现金流」＝全部收入 − 全部支出，「本月现金流余额」＝上月余额 ＋ 本月净现金流，首期从 0 起算；勾选上方同步后「还房贷」由贷款还款计划自动写入（只读），否则可手动填写。回车可跳到下一期同列继续填。</p>
+    </section>
+  </section>
+
+  <!-- ========== 工作台 ========== -->
+  <section class="page" id="page-home" hidden>
+    <div class="home-hero">
+      <div class="hh-main">
+        <p class="hh-eyebrow">个人资金台账 · 总览</p>
+        <h2>我的负债与还款计划</h2>
+        <p class="hh-sub" id="homeSub">—</p>
+        <div class="hh-tags" id="homeTags"></div>
+      </div>
+    </div>
+
+    <div class="home-kpis" id="homeKpis"></div>
+
+    <div class="home-grid">
+      <section class="card home-card">
+        <div class="card-head">
+          <h2>负债构成</h2>
+          <span class="hint">剩余本金占比</span>
+        </div>
+        <div class="donut-row">
+          <div class="donut-box" id="homeDonut"></div>
+          <div class="legend-box" id="homeLegend"></div>
+        </div>
+        <div class="repay-progress" id="homeProgress"></div>
+      </section>
+
+      <section class="card home-card">
+        <div class="card-head">
+          <h2>未来 12 个月现金流</h2>
+          <span class="hint">收入 / 支出 / 净额</span>
+        </div>
+        <div class="mini-chart" id="homeCashChart"></div>
+        <div class="mini-legend">
+          <span><i class="lg lg-in"></i>收入</span>
+          <span><i class="lg lg-out"></i>支出</span>
+          <span><i class="lg lg-net"></i>净现金流</span>
+        </div>
+      </section>
+    </div>
+
+    <div class="home-grid two">
+      <section class="card home-card">
+        <div class="card-head">
+          <h2>下期还款</h2>
+          <button class="btn ghost small" type="button" data-goto="loans">查看计划</button>
+        </div>
+        <div id="homeNext"></div>
+      </section>
+
+      <section class="card home-card">
+        <div class="card-head">
+          <h2>近期日程</h2>
+          <button class="btn ghost small" type="button" data-goto="calendar">日程安排</button>
+        </div>
+        <div id="homeAgenda" class="agenda-list"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ========== 我的资料 · 文档保存 ========== -->
+  <section class="page" id="page-docs-save" hidden>
+    <div class="page-head">
+      <div>
+        <h2>我的资料 · 文档保存</h2>
+        <p>随手记下合同要点、还款备忘、政策摘录；保存后写入数据库，换设备也能看到</p>
+      </div>
+      <div class="hd-actions">
+        <input class="doc-search" id="docSearch" placeholder="搜索标题或正文">
+      </div>
+    </div>
+    <div class="doc-tabs">
+      <button class="doc-tab on" type="button" data-page="docs-save">文档保存</button>
+      <button class="doc-tab" type="button" data-page="docs-test">测试资料</button>
+      <button class="doc-tab" type="button" data-page="docs-env">环境地址</button>
+    </div>
+    <section class="card">
+      <div class="card-head"><h2>新建文档</h2><span class="hint" id="docEditHint">保存后可在下方列表查看与编辑</span></div>
+      <div class="doc-form">
+        <input id="docTitleIn" placeholder="标题，如「2027 年 LPR 调整备忘」" maxlength="60">
+        <textarea id="docBodyIn" rows="4" placeholder="正文内容，可记录合同编号、利率、还款日、客服电话等"></textarea>
+        <div class="doc-form-foot">
+          <span class="hint">保存后写入数据库，可在下方列表查看与编辑</span>
+          <div>
+            <button class="btn ghost" type="button" id="docCancelEdit" hidden>取消编辑</button>
+            <button class="btn primary" type="button" id="docSave">保存文档</button>
+          </div>
+        </div>
+      </div>
+      <div class="doc-list" id="docsList"></div>
+    </section>
+  </section>
+
+  <!-- ========== 我的资料 · 测试资料 ========== -->
+  <section class="page" id="page-docs-test" hidden>
+    <div class="page-head">
+      <div>
+        <h2>我的资料 · 测试资料</h2>
+        <p>放测试链接、样例数据、验证用例地址，随时一键打开或复制</p>
+      </div>
+    </div>
+    <div class="doc-tabs">
+      <button class="doc-tab" type="button" data-page="docs-save">文档保存</button>
+      <button class="doc-tab on" type="button" data-page="docs-test">测试资料</button>
+      <button class="doc-tab" type="button" data-page="docs-env">环境地址</button>
+    </div>
+    <section class="card">
+      <div class="card-head"><h2>新增测试资料</h2><span class="hint" id="testEditHint">名称 + 地址即可</span></div>
+      <div class="doc-form">
+        <div class="doc-row">
+          <input id="testNameIn" placeholder="名称，如「房贷试算回归用例」" maxlength="40">
+          <input id="testUrlIn" placeholder="地址，可留空只记说明">
+        </div>
+        <input id="testNoteIn" placeholder="备注：覆盖场景 / 预期结果" maxlength="120">
+        <div class="doc-form-foot">
+          <span class="hint">支持 http(s)、file、局域网地址</span>
+          <div>
+            <button class="btn ghost" type="button" id="testCancelEdit" hidden>取消编辑</button>
+            <button class="btn primary" type="button" id="testSave">保存</button>
+          </div>
+        </div>
+      </div>
+      <div class="doc-list" id="testList"></div>
+    </section>
+  </section>
+
+  <!-- ========== 我的资料 · 环境地址 ========== -->
+  <section class="page" id="page-docs-env" hidden>
+    <div class="page-head">
+      <div>
+        <h2>我的资料 · 环境地址</h2>
+        <p>开发 / 测试 / 生产入口集中登记，切换环境不用再翻聊天记录</p>
+      </div>
+    </div>
+    <div class="doc-tabs">
+      <button class="doc-tab" type="button" data-page="docs-save">文档保存</button>
+      <button class="doc-tab" type="button" data-page="docs-test">测试资料</button>
+      <button class="doc-tab on" type="button" data-page="docs-env">环境地址</button>
+    </div>
+    <section class="card">
+      <div class="card-head"><h2>新增环境</h2><span class="hint" id="envEditHint">按「环境 / 名称 / 地址」登记</span></div>
+      <div class="doc-form">
+        <div class="doc-row">
+          <select id="envKindIn">
+            <option value="dev">开发</option>
+            <option value="test">测试</option>
+            <option value="prod">生产</option>
+            <option value="other">其他</option>
+          </select>
+          <input id="envNameIn" placeholder="名称，如「台账前端」" maxlength="40">
+          <input id="envUrlIn" placeholder="https://...">
+        </div>
+        <input id="envNoteIn" placeholder="备注：账号 / 注意事项" maxlength="120">
+        <div class="doc-form-foot">
+          <span class="hint">地址保存到数据库</span>
+          <div>
+            <button class="btn ghost" type="button" id="envCancelEdit" hidden>取消编辑</button>
+            <button class="btn primary" type="button" id="envSave">保存</button>
+          </div>
+        </div>
+      </div>
+      <div class="doc-list" id="envList"></div>
+    </section>
+  </section>
+
+  <!-- ========== 日程安排 ========== -->
+  <section class="page" id="page-calendar" hidden>
+    <div class="page-head">
+      <div>
+        <h2>日程安排</h2>
+        <p>自动带出每月 20 日还款与记账节点，也可自己加待办或批量录入；点日期看当天明细</p>
+      </div>
+      <div class="hd-actions">
+        <button class="btn ghost" type="button" id="calToday">回到本月</button>
+        <button class="btn primary" type="button" id="calBulkOpen">批量录入</button>
+      </div>
+    </div>
+    <div class="cal-wrap">
+      <section class="card cal-card">
+        <div class="cal-head">
+          <button class="cal-nav" type="button" id="calPrev" aria-label="上个月">‹</button>
+          <h3 id="calTitle">—</h3>
+          <button class="cal-nav" type="button" id="calNext" aria-label="下个月">›</button>
+          <div class="cal-legend">
+            <span><i class="dot dot-loan"></i>还款日</span>
+            <span><i class="dot dot-cash"></i>记账日</span>
+            <span><i class="dot dot-note"></i>自建日程</span>
+          </div>
+        </div>
+        <div class="cal-dow">
+          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </section>
+
+      <section class="card cal-side">
+        <div class="card-head">
+          <h2 id="calDayTitle">—</h2>
+          <span class="hint" id="calDaySub"></span>
+        </div>
+        <div class="cal-list" id="calDayList"></div>
+        <form class="cal-form" id="calForm">
+          <input id="calTitleIn" placeholder="日程内容，如「还房贷 / 缴社保」" maxlength="40" autocomplete="off">
+          <div class="cal-form-row">
+            <input id="calDateIn" type="date">
+            <select id="calKindIn">
+              <option value="note">待办</option>
+              <option value="pay">还款</option>
+              <option value="other">其他</option>
+            </select>
+          </div>
+          <button class="btn primary" type="submit">添加日程</button>
+        </form>
+      </section>
+    </div>
+  </section>
+
+  <!-- ========== 设置 ========== -->
+  <section class="page" id="page-settings" hidden>
+    <div class="page-head">
+      <div>
+        <h2>设置</h2>
+        <p>皮肤、备份开关、菜单与按钮权限保存在数据库，随账户一起同步</p>
+      </div>
+    </div>
+
+    <div class="set-grid">
+      <section class="card">
+        <div class="card-head"><h2>皮肤</h2><span class="hint">点选即时生效</span></div>
+        <div class="skin-grid" id="skinGrid"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>备份</h2><span class="hint">导出文件 / 写入本机文件夹</span></div>
+        <label class="set-switch">
+          <input type="checkbox" id="setBkAuto">
+          <span class="ss-track"><i></i></span>
+          <span class="ss-txt"><b>自动备份</b><em>数据改动 3 秒后写入所选文件夹</em></span>
+        </label>
+        <p class="set-note" id="setBkState">—</p>
+        <div class="set-actions">
+          <button class="btn ghost" type="button" id="setBkOpen">打开备份面板</button>
+          <button class="btn ghost" type="button" id="setBkDownload">下载 JSON</button>
+        </div>
+      </section>
+
+      <section class="card set-perm">
+        <div class="card-head"><h2>菜单权限</h2><span class="hint">隐藏不需要的入口</span></div>
+        <div class="perm-list" id="permMenus"></div>
+        <div class="card-head" style="margin-top:18px"><h2>按钮权限</h2><span class="hint">控制顶栏与页内操作按钮</span></div>
+        <div class="perm-list" id="permBtns"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>账户与数据</h2><span class="hint">MySQL</span></div>
+        <p class="set-who" id="setWho">—</p>
+        <div class="set-actions col">
+          <button class="btn ghost" type="button" id="setPwd">修改访问密码</button>
+          <button class="btn ghost" type="button" id="setLogout">退出登录</button>
+          <button class="btn ghost danger" type="button" id="setResetPerm">恢复全部权限</button>
+        </div>
+        <p class="set-note">台账、贷款记录、资料与日程全部保存在服务端 MySQL（库 <code>personal_ledger</code>）：换设备打开同一服务地址登录即可看到同一份数据；仍可用「备份」把 JSON 导出到本地。</p>
+      </section>
+
+      <section class="card" id="mobileCard">
+        <div class="card-head"><h2>手机端</h2><span class="hint">装到主屏，像 App 一样用</span></div>
+        <ol class="mob-steps">
+          <li><b>iPhone / iPad</b>：用 Safari 打开 <code id="mobUrl">本页地址</code>，点底部「分享」按钮 →「添加到主屏幕」→「添加」。</li>
+          <li><b>Android</b>：用 Chrome 打开同一地址，点右上角菜单 →「安装应用」或「添加到主屏幕」。</li>
+          <li>从主屏图标进入后是全屏、无地址栏的独立窗口；数据仍在服务端 MySQL，与电脑上是同一份。</li>
+        </ol>
+        <p class="set-note" id="mobState">—</p>
+      </section>
+
+      <section class="card set-users" id="userAdminCard" hidden>
+        <div class="card-head"><h2>用户管理</h2><span class="hint" id="userCountHint">—</span></div>
+        <div class="user-list" id="userList"></div>
+        <div class="user-new">
+          <p class="user-new-t">添加用户</p>
+          <div class="user-form">
+            <input id="nuName" type="text" maxlength="32" placeholder="用户名 2-32 位" autocomplete="off">
+            <input id="nuDisplay" type="text" maxlength="64" placeholder="显示名（可选）" autocomplete="off">
+            <input id="nuPwd" type="password" inputmode="numeric" maxlength="8" placeholder="4-8 位数字密码" autocomplete="new-password">
+            <select id="nuRole">
+              <option value="member">普通用户</option>
+              <option value="admin">管理员</option>
+            </select>
+            <button class="btn primary" type="button" id="nuAdd">添加</button>
+          </div>
+        </div>
+        <p class="set-note">每个账户有独立的台账、资料与日程，互相看不到；普通用户无法进入本页。</p>
+      </section>
+    </div>
+  </section>
+</main>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div class="modal" id="userPwdModal" hidden>
+  <div class="modal-box">
+    <h3 id="upTitle">重置密码</h3>
+    <p id="upDesc">—</p>
+    <input id="upPwd" type="password" inputmode="numeric" maxlength="8" placeholder="4-8 位数字密码" autocomplete="new-password">
+    <div class="modal-err" id="upErr"></div>
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="upCancel">取消</button>
+      <button class="btn primary" type="button" id="upOk">确定重置</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="fillModal" hidden>
+  <div class="modal-box fill">
+    <h3>批量填写月度金额</h3>
+    <p>一次写入全部月份，写完后仍可到台账里逐月单独调整。</p>
+    <div class="fill-sub">
+      <span class="sub-t"><i></i>收入项<em>填正数</em></span>
+      <div class="fill-grid">
+        <label class="fg"><span>工资</span><input id="cf-salary" data-cf="salary" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg"><span>年终奖（月均）</span><input id="cf-bonus" data-cf="bonus" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg"><span>出差补贴</span><input id="cf-subsidy" data-cf="subsidy" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg"><span>房租收入</span><input id="cf-rent" data-cf="rent" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg"><span>理财收益</span><input id="cf-invest" data-cf="invest" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg"><span>其他收入</span><input id="cf-otherIn" data-cf="otherIn" type="text" inputmode="decimal" autocomplete="off"></label>
+      </div>
+    </div>
+    <div class="fill-sub">
+      <span class="sub-t out"><i></i>支出项<em>填正数，台账自动记为负值</em></span>
+      <div class="fill-grid">
+        <label class="fg out lnk"><span>还房贷</span><input id="cf-mortgage" data-cf="mortgage" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg out"><span>日常开支</span><input id="cf-daily" data-cf="daily" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg out"><span>社保开支</span><input id="cf-social" data-cf="social" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg out"><span>车险（月均）</span><input id="cf-carIns" data-cf="carIns" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg out"><span>子女花费</span><input id="cf-child" data-cf="child" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg out"><span>交通出行</span><input id="cf-transport" data-cf="transport" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg out"><span>医疗健康</span><input id="cf-medical" data-cf="medical" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="fg out"><span>其他支出</span><input id="cf-otherOut" data-cf="otherOut" type="text" inputmode="decimal" autocomplete="off"></label>
+      </div>
+    </div>
+    <p class="fill-tip" id="cashFillTip">—</p>
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="fillCancel">取消</button>
+      <button class="btn primary" type="button" id="btnCashFill">应用到全部月份</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="bulkCalModal" hidden>
+  <div class="modal-box bulk">
+    <h3>批量录入日程</h3>
+    <p>一行一条，日期在前、内容在后。支持 <b>2026-12-20 交房贷</b>、<b>12/25 缴社保</b>、<b>2027年1月5日 年检</b>，只写月日时按今年算。</p>
+    <textarea id="bulkCalText" rows="7" autocomplete="off" placeholder="一行一条，例如：2026-12-20 交房贷"></textarea>
+    <div class="bulk-row">
+      <select id="bulkCalKind">
+        <option value="note">待办</option>
+        <option value="pay">还款</option>
+        <option value="other">其他</option>
+      </select>
+      <span class="bulk-count" id="bulkCalCount">识别 0 条</span>
+    </div>
+    <div class="modal-err" id="bulkCalErr"></div>
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="bulkCalCancel">取消</button>
+      <button class="btn primary" type="button" id="bulkCalOk">导入日程</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="pwdModal" hidden>
+  <div class="modal-box">
+    <h3 id="pwdTitle">验证密码</h3>
+    <p id="pwdDesc">输入密码后显示工资与年终奖金额</p>
+    <input id="pwdInput0" class="mt" type="password" inputmode="numeric" maxlength="8" placeholder="原密码" autocomplete="current-password" hidden>
+    <input id="pwdInput" type="password" inputmode="numeric" maxlength="8" placeholder="请输入密码">
+    <input id="pwdInput2" class="mt" type="password" inputmode="numeric" maxlength="8" placeholder="再次输入密码" autocomplete="new-password" hidden>
+    <div class="modal-err" id="pwdErr"></div>
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="pwdCancel">取消</button>
+      <button class="btn primary" type="button" id="pwdOk">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="bkModal" hidden>
+  <div class="modal-box bk">
+    <h3>一键备份</h3>
+    <p>选一次文件夹，之后每次改动都会自动静默写入备份文件，不用再手动导出。</p>
+
+    <div class="bk-row">
+      <span class="bk-k">备份位置</span>
+      <span class="bk-v" id="bkDir">未设置</span>
+    </div>
+    <div class="bk-row">
+      <span class="bk-k">最近备份</span>
+      <span class="bk-v" id="bkLast">尚无备份</span>
+    </div>
+
+    <label class="bk-switch" for="bkAuto">
+      <input type="checkbox" id="bkAuto">
+      <span>数据变更后自动备份（改动停止约 3 秒写入）</span>
+    </label>
+
+    <div class="bk-grid">
+      <button class="btn primary bk-full" type="button" id="bkPick">选择备份文件夹</button>
+      <button class="btn ghost" type="button" id="bkNow">立即备份</button>
+      <button class="btn ghost" type="button" id="bkRestore">从备份恢复</button>
+      <button class="btn ghost bk-full" type="button" id="bkDownload">下载一份 JSON（备用）</button>
+    </div>
+
+    <p class="bk-tip">
+      写入两个文件：<b>个人资金台账管家_备份.json</b>（始终为最新），
+      <b>个人资金台账管家_备份_日期.json</b>（每天一份快照）。
+      备份只含台账数据，不含登录密码。<br>
+      支持 Chrome / Edge；Firefox、Safari 请用「下载一份 JSON」。若浏览器重启后提示需授权，再点一次「选择备份文件夹」即可。
+    </p>
+
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="bkClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/js/app.js"></script>
+</body>
+</html>

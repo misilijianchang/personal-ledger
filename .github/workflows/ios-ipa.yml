@@ -1,0 +1,88 @@
+name: Build unsigned IPA
+
+# 在 GitHub 免费提供的 macOS 机器上编译 iOS 壳，产出未签名 ipa。
+# Windows 上没法编译 iOS，所以这条流程是把「需要 macOS」这件事外包出去。
+#
+# 用法：把仓库推到 GitHub → Actions → 选这个 workflow → Run workflow
+# 跑完在页面底部的 Artifacts 里下载 LedgerApp-unsigned-ipa。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-ipa.yml'
+
+jobs:
+  build:
+    name: Compile & package
+    runs-on: macos-14
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Lint Info.plist
+        run: |
+          plutil -lint ios/LedgerApp/Info.plist
+          plutil -p ios/LedgerApp/Info.plist | head -30
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build (no code signing)
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project LedgerApp.xcodeproj \
+            -scheme LedgerApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/LedgerApp.app"
+          if [ ! -d "$APP" ] ; then
+            echo "::error::没有找到编译产物 $APP"
+            ls -R build/Build/Products || true
+            exit 1
+          fi
+          echo "== 产物信息 =="
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          lipo -info "$APP/LedgerApp" || true
+
+          rm -rf Payload LedgerApp.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry LedgerApp.ipa Payload
+          ls -lh LedgerApp.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LedgerApp-unsigned-ipa
+          path: ios/LedgerApp.ipa
+          if-no-files-found: error
+          retention-days: 30

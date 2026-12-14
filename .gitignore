@@ -1,0 +1,18 @@
+node_modules/
+.data/
+backups/
+.env
+.env.local
+.workbuddy/
+*.log
+.DS_Store
+Thumbs.db
+
+# iOS 构建产物（工程文件由 xcodegen 生成，不进版本库）
+ios/*.xcodeproj/
+ios/build/
+ios/Payload/
+ios/*.ipa
+dist/
+DerivedData/
+xcuserdata/
