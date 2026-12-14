@@ -40,8 +40,29 @@ app.setAppUserModelId('com.ljc.ledger.desktop');
 
 // asar 关闭时 __dirname = <resources>/app/desktop；开发时 = <项目>/desktop
 const APP_ROOT = path.join(__dirname, '..');
-const DATA_HOME = app.getPath('userData');
-const LOG_DIR = path.join(DATA_HOME, 'logs');
+const USER_DATA = app.getPath('userData');
+
+/**
+ * 数据目录：默认放 userData（干净安装时自建一份空库）。
+ * 但很多人之前用命令行走过，数据在项目目录的 .data/mysql 里；
+ * 只要在 userData/config.json 写 {"ledgerHome": "项目绝对路径"}，
+ * 桌面版就用同一份库，不会出现"数据不见了"。
+ */
+function resolveDataHome() {
+  const file = path.join(USER_DATA, 'config.json');
+  try {
+    const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const home = cfg && typeof cfg.ledgerHome === 'string' ? cfg.ledgerHome.trim() : '';
+    if (home) {
+      const abs = path.resolve(home);
+      if (fs.existsSync(abs)) return abs;
+    }
+  } catch (e) { /* 没有配置文件或解析失败，用默认 */ }
+  return USER_DATA;
+}
+
+const DATA_HOME = resolveDataHome();
+const LOG_DIR = path.join(USER_DATA, 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'server.log');
 const ICON_ICO = path.join(__dirname, 'icon.ico');
 const ICON_PNG = path.join(APP_ROOT, 'public', 'assets', 'icons', 'icon-192.png');
