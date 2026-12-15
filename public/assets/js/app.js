@@ -4078,6 +4078,229 @@
     toast('已导入 ' + added + ' 条' + (dup ? '，跳过重复 ' + dup + ' 条' : '') + (r.bad ? '，格式不符 ' + r.bad + ' 行' : ''));
   }
 
+  /* ---------- 设置 · 版本与更新 ---------- */
+
+  var upd = { loaded: false, loading: false, info: null, downloading: false, offStatus: null };
+
+  function updDesk() {
+    return window.ledgerDesktop && window.ledgerDesktop.isDesktop ? window.ledgerDesktop : null;
+  }
+
+  function mdLite(s) {
+    return esc(String(s || ''))
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+
+  function updChannelLabel() {
+    var d = updDesk();
+    if (d) return d.portable ? '桌面端 · 便携版' : '桌面端 · 安装版';
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) return '网页版 · 手机';
+    return '网页版';
+  }
+
+  function setUpdateState(kind, text, when) {
+    var el = $('updState');
+    if (!el) return;
+    el.setAttribute('data-state', kind);
+    el.innerHTML = esc(text) + (when ? ' <span class="upd-when">' + esc(when) + '</span>' : '');
+  }
+
+  function updBlock(title, meta, items, extraClass, tag) {
+    return '<div class="upd-block' + (extraClass ? ' ' + extraClass : '') + '">' +
+      '<div class="upd-block-head"><b>' + esc(title) + (tag ? ' <i class="upd-newtag">' + esc(tag) + '</i>' : '') + '</b>' +
+      '<span>' + esc(meta || '') + '</span></div>' +
+      (items && items.length
+        ? '<ul class="upd-list">' + items.map(function (t) { return '<li>' + mdLite(t) + '</li>'; }).join('') + '</ul>'
+        : '<p class="upd-empty">这个版本没有填写更新条目。</p>') +
+      '</div>';
+  }
+
+  function renderUpdateNotes(d) {
+    var box = $('updNotes');
+    if (!box) return;
+    var log = d.changelog || [];
+    var chk = d.check || {};
+    var remote = chk.latest;
+    var html = '';
+
+    if (remote && chk.hasUpdate && remote.notes && remote.notes.length) {
+      html += updBlock('GitHub 最新发布 v' + remote.version + ' 更新内容',
+        (remote.publishedAt ? String(remote.publishedAt).slice(0, 10) + ' · ' : '') + '来自 GitHub Release',
+        remote.notes, 'remote', '新版本');
+    }
+
+    if (!log.length) {
+      html += '<p class="upd-empty">暂无更新日志（CHANGELOG.md 不存在或为空）。</p>';
+      box.innerHTML = html;
+      return;
+    }
+
+    var top = log[0];
+    html += updBlock('本次更新内容', 'v' + top.version + (top.date ? ' · ' + top.date : '') + ' · 当前版本', top.items);
+    if (log.length > 1) {
+      html += '<details class="upd-more"><summary>历史版本更新内容（' + (log.length - 1) + ' 个版本）</summary>';
+      for (var i = 1; i < log.length; i++) {
+        html += updBlock('v' + log[i].version, log[i].date || '', log[i].items);
+      }
+      html += '</details>';
+    }
+    box.innerHTML = html;
+  }
+
+  function paintUpdate(d) {
+    upd.info = d;
+    var chk = d.check || {};
+    var latest = chk.latest || null;
+    var assets = (latest && latest.assets) || {};
+    var desk = updDesk();
+    var relPage = (d.repo && d.repo.releasesUrl) || 'https://github.com/misilijianchang/personal-ledger/releases';
+
+    $('updNow').textContent = 'v' + d.current.version;
+    $('updBuild').textContent = '构建 ' + (d.current.build || '—');
+    $('updChannel').textContent = updChannelLabel();
+    $('updReleases').href = relPage;
+
+    var dl = $('updDownload');
+    var installBtn = $('updInstallBtn');
+    installBtn.hidden = true;
+    installBtn.classList.remove('disabled');
+    installBtn.removeAttribute('aria-disabled');
+
+    var when = chk.checkedAt ? '检查于 ' + hhmm(new Date(chk.checkedAt)) : '';
+    var asset = desk && desk.portable ? (assets.portable || assets.win) : assets.win;
+
+    if (chk.state === 'ok' && chk.hasUpdate && latest) {
+      dl.href = (asset && asset.url) ? asset.url : (latest.htmlUrl || relPage);
+      dl.textContent = '下载最新版 v' + latest.version;
+      var pub = latest.publishedAt ? ' · 发布于 ' + String(latest.publishedAt).slice(0, 10) : '';
+      if (desk && desk.portable) {
+        setUpdateState('warn', '发现新版本 v' + latest.version + '（当前 v' + d.current.version + '）。便携版不支持应用内安装，请点击「下载最新版」下载后手动替换。', when);
+      } else if (desk && assets.win && assets.win.url) {
+        setUpdateState('new', '发现新版本 v' + latest.version + '（当前 v' + d.current.version + '）' + pub, when);
+        installBtn.hidden = false;
+        installBtn.href = '#';
+        installBtn.textContent = '下载并安装 v' + latest.version;
+      } else {
+        setUpdateState('new', '发现新版本 v' + latest.version + '（当前 v' + d.current.version + '）' + pub + '，请打开发布页下载。', when);
+      }
+    } else if (chk.state === 'ok') {
+      dl.href = (latest && latest.htmlUrl) || relPage;
+      dl.textContent = latest ? '查看发布页' : '下载最新版';
+      setUpdateState('ok', '已是最新版本（GitHub 最新 v' + (latest ? latest.version : d.current.version) + '）', when);
+    } else {
+      dl.href = relPage;
+      dl.textContent = '下载最新版';
+      if (chk.state === 'private') {
+        setUpdateState('warn', chk.message || 'GitHub 仓库为私有，请打开发布页查看最新版本。', when);
+      } else if (chk.state === 'offline') {
+        setUpdateState('warn', chk.message || '无法连接 GitHub，请稍后再试。', when);
+      } else {
+        setUpdateState('error', chk.message || '检查更新失败，请稍后再试。', when);
+      }
+    }
+
+    renderUpdateNotes(d);
+  }
+
+  function loadUpdate(force) {
+    if (upd.loading || !auth.authed) return;
+    var btn = $('updCheck');
+    if (!btn) return;
+    upd.loading = true;
+    btn.disabled = true;
+    btn.textContent = '检查中…';
+    if (force) setUpdateState('checking', '正在检查 GitHub 最新发布…');
+    api('/app/update' + (force ? '?refresh=1' : '')).then(function (d) {
+      upd.loading = false;
+      upd.loaded = true;
+      btn.disabled = false;
+      btn.textContent = '检查更新';
+      paintUpdate(d);
+      if (force) {
+        var chk = d.check || {};
+        if (chk.state === 'ok') toast(chk.hasUpdate ? '发现新版本 v' + chk.latest.version : '已是最新版本');
+        else if (chk.state === 'private') toast('仓库为私有，请通过发布页查看更新');
+        else toast('暂未获取到 GitHub 最新版本', true);
+      }
+    }).catch(function (err) {
+      upd.loading = false;
+      btn.disabled = false;
+      btn.textContent = '检查更新';
+      setUpdateState('error', '读取更新信息失败：' + (err.message || '请稍后再试'));
+      if (force) toast('检查更新失败', true);
+    });
+  }
+
+  function cleanIpcErr(err) {
+    var msg = (err && err.message) || String(err || '');
+    return msg.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '');
+  }
+
+  function startDesktopUpdate() {
+    var desk = updDesk();
+    var d = upd.info;
+    if (!desk || !d || !d.check || !d.check.latest || upd.downloading) return;
+    var latest = d.check.latest;
+    var asset = latest.assets && latest.assets.win;
+    if (!asset || !asset.url) { toast('该版本没有 Windows 安装包，请到发布页下载', true); return; }
+
+    upd.downloading = true;
+    var btn = $('updInstallBtn');
+    var barWrap = $('updProgress');
+    var bar = $('updBar');
+    barWrap.hidden = false;
+    bar.style.width = '0%';
+    btn.classList.add('disabled');
+    btn.setAttribute('aria-disabled', 'true');
+    btn.textContent = '准备下载…';
+
+    if (!upd.offStatus && desk.onUpdateStatus) {
+      upd.offStatus = desk.onUpdateStatus(function (s) {
+        if (!s) return;
+        if (s.phase === 'download') {
+          var pct = s.total ? Math.min(100, Math.round(s.got / s.total * 100)) : 0;
+          bar.style.width = pct + '%';
+          btn.textContent = s.total ? '下载中 ' + pct + '%' : '下载中 ' + (s.got / 1048576).toFixed(1) + 'MB';
+          setUpdateState('checking', '正在下载 v' + latest.version + ' 安装包' +
+            (s.total ? '（' + (s.total / 1048576).toFixed(1) + ' MB）' : '') + '…');
+        } else if (s.phase === 'install') {
+          bar.style.width = '100%';
+          setUpdateState('checking', '下载完成，正在停止本地服务并自动安装，请稍候…');
+        }
+      });
+    }
+
+    setUpdateState('checking', '正在连接 GitHub 下载 v' + latest.version + ' 安装包…');
+    desk.downloadUpdate({ url: asset.url, name: asset.name, size: asset.size, version: latest.version }).then(function (r) {
+      bar.style.width = '100%';
+      btn.textContent = '下载完成，正在安装…';
+      setUpdateState('checking', '下载完成' + (r && r.size ? '（' + (r.size / 1048576).toFixed(1) + ' MB）' : '') +
+        '，正在停止本地服务并启动安装，应用会自动重启…');
+      return desk.installUpdate({ version: latest.version });
+    }).then(function () {
+      toast('正在安装新版本，应用会自动重启');
+    }).catch(function (err) {
+      upd.downloading = false;
+      btn.classList.remove('disabled');
+      btn.removeAttribute('aria-disabled');
+      btn.textContent = '重新下载并安装 v' + latest.version;
+      barWrap.hidden = true;
+      setUpdateState('error', '自动更新未完成：' + cleanIpcErr(err) + '。可点击「下载最新版」手动安装。');
+      toast('自动更新失败，可手动下载安装', true);
+    });
+  }
+
+  function bindUpdate() {
+    var check = $('updCheck');
+    if (!check) return;
+    check.addEventListener('click', function () { loadUpdate(true); });
+    $('updInstallBtn').addEventListener('click', function (e) {
+      e.preventDefault();
+      startDesktopUpdate();
+    });
+  }
+
   /* ---------- 设置 ---------- */
 
   function renderSettings() {
@@ -4090,6 +4313,9 @@
     renderPermLists();
     renderWho();
     renderUserAdmin();
+    var ch = $('updChannel');
+    if (ch) ch.textContent = updChannelLabel();
+    if (auth.authed && !upd.loaded && !upd.loading) loadUpdate(false);
   }
 
   function renderPermLists() {
@@ -4450,6 +4676,7 @@
 
     $('setBkOpen').addEventListener('click', openBk);
     $('setBkDownload').addEventListener('click', bkDownload);
+    bindUpdate();
     $('setPwd').addEventListener('click', function () { var b = $('btnSetPwd'); if (b) b.click(); });
     $('setLogout').addEventListener('click', function () { var b = $('btnLogout'); if (b) b.click(); });
     $('setResetPerm').addEventListener('click', function () {

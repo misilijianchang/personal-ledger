@@ -53,6 +53,9 @@ function latestSourceTime() {
     'server/routes/auth.js',
     'server/routes/users.js',
     'server/routes/state.js',
+    'server/routes/app.js',
+    'server/lib/update.js',
+    'CHANGELOG.md',
     'public/index.html',
     'public/assets/js/app.js',
     'public/assets/css/app.css'
@@ -121,7 +124,14 @@ const config = {
 
   passwordPattern: /^\d{4,8}$/,
   /* 用户名：2-32 位，中英文、数字、下划线、点、短横线 */
-  usernamePattern: /^[A-Za-z0-9_\u4e00-\u9fa5.-]{2,32}$/
+  usernamePattern: /^[A-Za-z0-9_\u4e00-\u9fa5.-]{2,32}$/,
+
+  /* GitHub 仓库：更新检查与发布页下载（私有仓库可在 .env 配置只读令牌 GITHUB_TOKEN，可选） */
+  github: {
+    owner: process.env.GITHUB_OWNER || 'misilijianchang',
+    repo: process.env.GITHUB_REPO || 'personal-ledger',
+    token: (process.env.GITHUB_TOKEN || process.env.LEDGER_GITHUB_TOKEN || '').trim()
+  }
 };
 
 config.isProd = config.env === 'production';

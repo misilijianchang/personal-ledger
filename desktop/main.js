@@ -25,11 +25,12 @@ if (!electron || !electron.app) {
   process.exit(1);
 }
 
-const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage } = electron;
+const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, ipcMain } = electron;
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
 const http = require('http');
+const https = require('https');
 const { spawn } = require('child_process');
 
 /* ------------------------------------------------------------------ 路径 */
@@ -47,21 +48,36 @@ const USER_DATA = app.getPath('userData');
  * 但很多人之前用命令行走过，数据在项目目录的 .data/mysql 里；
  * 只要在 userData/config.json 写 {"ledgerHome": "项目绝对路径"}，
  * 桌面版就用同一份库，不会出现"数据不见了"。
+ *
+ * 同一个 config.json 还可以写 "githubToken"（只读 fine-grained 令牌）：
+ * 仓库保持私有时，用它让「设置 → 版本与更新」能查询 GitHub Release 并自动下载。
  */
-function resolveDataHome() {
+function readUserConfig() {
   const file = path.join(USER_DATA, 'config.json');
   try {
     const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const home = cfg && typeof cfg.ledgerHome === 'string' ? cfg.ledgerHome.trim() : '';
-    if (home) {
-      const abs = path.resolve(home);
-      if (fs.existsSync(abs)) return abs;
-    }
-  } catch (e) { /* 没有配置文件或解析失败，用默认 */ }
+    return cfg && typeof cfg === 'object' ? cfg : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+const USER_CONFIG = readUserConfig();
+
+function resolveDataHome(cfg) {
+  const home = cfg && typeof cfg.ledgerHome === 'string' ? cfg.ledgerHome.trim() : '';
+  if (home) {
+    const abs = path.resolve(home);
+    if (fs.existsSync(abs)) return abs;
+  }
   return USER_DATA;
 }
 
-const DATA_HOME = resolveDataHome();
+const DATA_HOME = resolveDataHome(USER_CONFIG);
+const GITHUB_TOKEN = typeof USER_CONFIG.githubToken === 'string' ? USER_CONFIG.githubToken.trim() : '';
+const REPO_OWNER = 'misilijianchang';
+const REPO_NAME = 'personal-ledger';
+const RELEASES_URL = 'https://github.com/' + REPO_OWNER + '/' + REPO_NAME + '/releases';
 const LOG_DIR = path.join(USER_DATA, 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'server.log');
 const ICON_ICO = path.join(__dirname, 'icon.ico');
@@ -164,6 +180,8 @@ function startServer() {
     // 子进程是本机回环通信，别让它继承系统的 http 代理
     ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy']
       .forEach(function (k) { delete env[k]; });
+    if (GITHUB_TOKEN) env.GITHUB_TOKEN = GITHUB_TOKEN;
+    else delete env.GITHUB_TOKEN;
     env.NO_PROXY = '127.0.0.1,localhost';
     env.no_proxy = env.NO_PROXY;
 
@@ -255,6 +273,166 @@ function stopServer() {
   });
 }
 
+/* ------------------------------------------------------------ 应用内更新 */
+
+const UPDATE_ALLOWED_HOST = /(^|\.)github\.com$|(^|\.)githubusercontent\.com$/i;
+let lastDownload = null;
+
+function sendUpdateStatus(data) {
+  try {
+    if (win && !win.isDestroyed()) win.webContents.send('update:status', data);
+  } catch (e) { /* 窗口已关闭 */ }
+}
+
+function isPortableRun() {
+  return !!process.env.PORTABLE_EXECUTABLE_DIR;
+}
+
+/** 读取 CHANGELOG.md 的第一条（当前版本）用于「关于」弹窗 */
+function latestChangelogText() {
+  try {
+    const text = fs.readFileSync(path.join(APP_ROOT, 'CHANGELOG.md'), 'utf8');
+    const lines = text.split(/\r?\n/);
+    const out = [];
+    let started = false;
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].trim();
+      if (/^##\s+/.test(s)) {
+        if (started) break;
+        started = true;
+        out.push(s.replace(/^##\s+/, ''));
+        continue;
+      }
+      if (started && s && !/^>\s?/.test(s)) out.push('  ' + s.replace(/^[-*]\s+/, '· '));
+    }
+    return out.join('\n');
+  } catch (e) {
+    return '';
+  }
+}
+
+function downloadToFile(url, dest, depth, onProgress) {
+  return new Promise(function (resolve, reject) {
+    let u;
+    try { u = new URL(url); } catch (e) { return reject(new Error('下载地址格式不正确')); }
+    if (u.protocol !== 'https:' || !UPDATE_ALLOWED_HOST.test(u.hostname)) {
+      return reject(new Error('仅允许从 GitHub 下载更新'));
+    }
+    const headers = { 'User-Agent': 'personal-ledger-desktop' };
+    // 令牌只发给 github.com；跳转后的对象存储使用签名地址，不带 Authorization
+    if (GITHUB_TOKEN && /(^|\.)github\.com$/i.test(u.hostname)) {
+      headers.Authorization = 'Bearer ' + GITHUB_TOKEN;
+    }
+    const req = https.get({
+      hostname: u.hostname,
+      port: 443,
+      path: u.pathname + u.search,
+      headers: headers,
+      timeout: 30000
+    }, function (res) {
+      const code = res.statusCode || 0;
+      if ([301, 302, 303, 307, 308].indexOf(code) >= 0) {
+        res.resume();
+        const loc = res.headers.location;
+        if (!loc) return reject(new Error('下载跳转缺少地址'));
+        if (depth >= 5) return reject(new Error('下载跳转次数过多'));
+        let next;
+        try { next = new URL(loc, url).toString(); } catch (e) { return reject(new Error('下载跳转地址不正确')); }
+        downloadToFile(next, dest, depth + 1, onProgress).then(resolve, reject);
+        return;
+      }
+      if (code === 401 || code === 403 || code === 404) {
+        res.resume();
+        return reject(new Error('下载被拒绝（HTTP ' + code + '），可能是仓库为私有且未配置有效令牌'));
+      }
+      if (code !== 200) {
+        res.resume();
+        return reject(new Error('下载失败（HTTP ' + code + '）'));
+      }
+      const total = Number(res.headers['content-length'] || 0);
+      let got = 0;
+      let lastTick = 0;
+      const out = fs.createWriteStream(dest);
+      res.on('data', function (chunk) {
+        got += chunk.length;
+        const now = Date.now();
+        if (onProgress && (now - lastTick > 200 || got === total)) {
+          lastTick = now;
+          onProgress(got, total);
+        }
+      });
+      res.on('error', function (err) { out.destroy(); reject(err); });
+      out.on('error', function (err) { res.destroy(); reject(err); });
+      out.on('finish', function () {
+        out.close(function () {
+          if (total && got !== total) return reject(new Error('安装包不完整（' + got + '/' + total + ' 字节）'));
+          if (onProgress) onProgress(got, total || got);
+          resolve({ file: dest, size: got });
+        });
+      });
+      res.pipe(out);
+    });
+    req.on('timeout', function () { req.destroy(new Error('下载超时，请检查网络后重试')); });
+    req.on('error', function (err) { reject(err); });
+  });
+}
+
+ipcMain.handle('update:download', async function (event, payload) {
+  if (!app.isPackaged) throw new Error('开发模式不支持应用内更新');
+  if (isPortableRun()) throw new Error('便携版不支持应用内自动安装，请从发布页下载新版本');
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const url = String(p.url || '');
+  let name = String(p.name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
+  if (!name) name = '资金台账-' + String(p.version || 'update') + '-setup.exe';
+  if (!/\.exe$/i.test(name)) throw new Error('更新包不是 Windows 安装程序');
+  if (!/^https:\/\//i.test(url)) throw new Error('更新地址不正确');
+
+  const dir = path.join(app.getPath('temp'), 'ledger-update');
+  try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { /* 已存在 */ }
+  const dest = path.join(dir, name);
+  try { if (fs.existsSync(dest)) fs.unlinkSync(dest); } catch (e) { /* 忽略 */ }
+
+  log('开始下载更新包 ' + name + ' ← ' + url.replace(/token=[^&]+/gi, 'token=***'));
+  sendUpdateStatus({ phase: 'download', got: 0, total: Number(p.size) || 0, name: name });
+  let result;
+  try {
+    result = await downloadToFile(url, dest, 0, function (got, total) {
+      sendUpdateStatus({ phase: 'download', got: got, total: total, name: name });
+    });
+  } catch (err) {
+    log('下载更新包失败：' + (err.message || err));
+    sendUpdateStatus({ phase: 'error', message: err.message || '下载失败' });
+    throw err;
+  }
+  lastDownload = { file: result.file, name: name, version: String(p.version || '') };
+  log('更新包下载完成 ' + result.file + '（' + Math.round(result.size / 1024) + 'KB）');
+  return { ok: true, file: result.file, name: name, size: result.size };
+});
+
+ipcMain.handle('update:install', async function () {
+  if (!lastDownload || !fs.existsSync(lastDownload.file)) throw new Error('安装包不存在，请先重新下载');
+  if (isPortableRun()) throw new Error('便携版不支持应用内自动安装');
+  const installer = lastDownload.file;
+  sendUpdateStatus({ phase: 'install' });
+  log('准备安装更新：先停止内置服务');
+  await stopServer();
+  try {
+    // electron-builder NSIS：/S 静默安装，--force-run 安装完成后自动启动新版
+    const proc = spawn(installer, ['/S', '--force-run'], { detached: true, stdio: 'ignore' });
+    proc.unref();
+    log('已启动更新安装程序：' + installer);
+  } catch (err) {
+    log('启动更新安装程序失败：' + (err.message || err));
+    throw new Error('启动安装程序失败：' + (err.message || err));
+  }
+  quitting = true;
+  setTimeout(function () {
+    if (tray) { try { tray.destroy(); } catch (e) { /* 忽略 */ } tray = null; }
+    app.quit();
+  }, 600);
+  return { ok: true };
+});
+
 /* ---------------------------------------------------------------- 窗口 */
 
 function showWindow() {
@@ -262,6 +440,16 @@ function showWindow() {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
+}
+
+/** 托盘「检查更新」：打开主窗口并切到设置页 */
+function openSettingsInWindow() {
+  if (!win) return;
+  try {
+    win.webContents.executeJavaScript(
+      "(function(){var b=document.querySelector('[data-page=\"settings\"]');if(b)b.click();})()"
+    ).catch(function () { /* 页面还没加载完，忽略 */ });
+  } catch (e) { /* 忽略 */ }
 }
 
 function createWindow() {
@@ -276,6 +464,12 @@ function createWindow() {
     icon: fs.existsSync(ICON_ICO) ? ICON_ICO : undefined,
     autoHideMenuBar: true,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: [
+        '--ledger-version=' + APP_VERSION,
+        '--ledger-build=' + BUILD_LABEL,
+        '--ledger-portable=' + (process.env.PORTABLE_EXECUTABLE_DIR ? '1' : '0')
+      ],
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: false
@@ -350,6 +544,7 @@ function splashUrl() {
 /* ---------------------------------------------------------------- 托盘 */
 
 function showAbout() {
+  const logText = latestChangelogText();
   dialog.showMessageBox({
     type: 'info',
     title: '关于资金台账',
@@ -357,7 +552,9 @@ function showAbout() {
     detail: '构建时间：' + (BUILD_LABEL || '开发模式') +
       '\n数据目录：' + DATA_HOME +
       '\n日志文件：' + LOG_FILE +
-      '\n版本号每次打包自动递增（npm run release:win）。',
+      '\nGitHub：https://github.com/' + REPO_OWNER + '/' + REPO_NAME +
+      '\n版本号每次打包自动递增（npm run release:win）。' +
+      (logText ? '\n\n本次更新内容（' + logText.split('\n')[0] + '）：\n' + logText.split('\n').slice(1).join('\n') : ''),
     buttons: ['知道了']
   });
 }
@@ -382,6 +579,9 @@ function createTray() {
     { label: '打开数据目录', click: function () { shell.openPath(DATA_HOME); } },
     { label: '打开备份目录', click: function () { shell.openPath(path.join(DATA_HOME, 'backups')); } },
     { label: '查看服务日志', click: function () { shell.openPath(LOG_FILE); } },
+    { type: 'separator' },
+    { label: '检查更新（设置页）', click: function () { showWindow(); openSettingsInWindow(); } },
+    { label: 'GitHub 发布页', click: function () { shell.openExternal(RELEASES_URL); } },
     { type: 'separator' },
     { label: '关于资金台账 v' + APP_VERSION, click: showAbout },
     { label: '退出', click: function () { quitApp(); } }

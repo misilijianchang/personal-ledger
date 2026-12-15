@@ -8,6 +8,7 @@ const db = require('./db');
 const authRoutes = require('./routes/auth');
 const stateRoutes = require('./routes/state');
 const usersRoutes = require('./routes/users');
+const appRoutes = require('./routes/app');
 const backup = require('./lib/backup');
 const repo = require('./repository');
 
@@ -61,6 +62,7 @@ app.use('/api', authRoutes.loadSession);   // 解析会话 Cookie，注入 req.u
 app.use('/api/auth', authRoutes.router);
 app.use('/api/state', stateRoutes.router);
 app.use('/api/users', usersRoutes.router);
+app.use('/api/app', appRoutes.router);
 
 app.use('/api', function (req, res) {
   res.status(404).json({ ok: false, error: '接口不存在：' + req.method + ' ' + req.originalUrl });
