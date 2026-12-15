@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.4.0"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.4.0">
+<script src="/assets/js/boot.js?v=1.5.0"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.0">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -82,7 +82,7 @@
       <b>说明：</b>密码经 scrypt 加盐后保存在服务端 MySQL，登录状态由 HttpOnly 会话 Cookie 校验；台账数据同样存放在数据库，换设备用同一地址登录即可。
     </div>
     <div class="login-ver">
-      <span class="login-ver-tag" id="loginVer">v1.4.0</span>
+      <span class="login-ver-tag" id="loginVer">v1.5.0</span>
       <span class="login-ver-sep" aria-hidden="true"></span>
       <span class="login-ver-build" id="loginVerBuild">构建 —</span>
     </div>
@@ -827,7 +827,7 @@
           </div>
           <div class="upd-hero">
             <div class="upd-ver">
-              <span class="upd-badge" id="updNow">v1.4.0</span>
+              <span class="upd-badge" id="updNow">v1.5.0</span>
               <span class="upd-build" id="updBuild">构建 —</span>
             </div>
             <div class="upd-state" id="updState" data-state="idle">正在读取版本信息…</div>
@@ -889,7 +889,7 @@
             <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 5 6v5.4c0 4.3 2.9 7.8 7 9.4 4.1-1.6 7-5.1 7-9.4V6Z"/><path d="m9 12 2.1 2.1L15.2 10"/></svg></span>
             <div class="sp-t">
               <h3>菜单与按钮</h3>
-              <p>隐藏不需要的入口与操作按钮，设置页始终可见</p>
+              <p>隐藏不需要的入口与操作按钮，权限与当前用户绑定并保存在账户上；管理员可在「用户管理」为每个用户单独设置</p>
             </div>
             <span class="hint">按需隐藏</span>
           </div>
@@ -956,7 +956,7 @@
             <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.8" r="3.1"/><path d="M3.4 19.4c.6-3 2.9-4.9 5.6-4.9s5 1.9 5.6 4.9"/><path d="M16.2 6.1a3 3 0 0 1 0 5.8M18.2 15.1c1.4.7 2.3 2.1 2.6 4.1"/></svg></span>
             <div class="sp-t">
               <h3>用户管理</h3>
-              <p>添加、停用账户与重置密码，仅管理员可见</p>
+              <p>添加、停用账户，重置密码与逐用户设置权限，仅管理员可见</p>
             </div>
             <span class="hint" id="userCountHint">—</span>
           </div>
@@ -994,6 +994,22 @@
     <div class="modal-acts">
       <button class="btn ghost" type="button" id="upCancel">取消</button>
       <button class="btn primary" type="button" id="upOk">确定重置</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="userPermModal" hidden>
+  <div class="modal-box perms">
+    <h3 id="upmTitle">权限设置</h3>
+    <p id="upmDesc">—</p>
+    <h4 class="set-sub-t">菜单权限</h4>
+    <div class="perm-list" id="upmMenus"></div>
+    <h4 class="set-sub-t">按钮权限</h4>
+    <div class="perm-list" id="upmBtns"></div>
+    <div class="modal-err" id="upmErr"></div>
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="upmCancel">取消</button>
+      <button class="btn primary" type="button" id="upmOk">保存权限</button>
     </div>
   </div>
 </div>
@@ -1109,6 +1125,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.4.0"></script>
+<script src="/assets/js/app.js?v=1.5.0"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 版本号工具：一次改版本，四处同步。
+ * 版本号工具：一次改版本，同步全部位置。
  *
  *   node scripts/version.js                 打印当前版本
  *   node scripts/version.js bump [patch]    递增版本（默认 patch，可传 minor / major）
@@ -10,9 +10,10 @@
  *
  * 改动位置：
  *   - package.json               version（桌面安装包文件名、App 内版本号都取它）
- *   - public/index.html          登录页静态兜底标签（真实值仍由 /api/health 动态覆盖）
- *   - ios/project.yml            MARKETING_VERSION + CURRENT_PROJECT_VERSION（每次 +1）
+ *   - public/index.html          登录页 / 设置页静态兜底标签与静态资源 ?v= 缓存参数
  *   - desktop/build-info.json    构建时间（打包时写进包内，托盘/关于/启动日志读取）
+ *
+ * 注：iOS 未签名包已停更，不再同步 ios/project.yml，也不再自动构建 ipa。
  */
 
 const fs = require('fs');
@@ -21,7 +22,6 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const PKG = path.join(ROOT, 'package.json');
 const HTML = path.join(ROOT, 'public', 'index.html');
-const IOS_YML = path.join(ROOT, 'ios', 'project.yml');
 const BUILD_INFO = path.join(ROOT, 'desktop', 'build-info.json');
 
 function readPkg() {
@@ -105,6 +105,11 @@ function syncIosVersion(version) {
   return true;
 }
 
+function syncIosVersion() {
+  // iOS 包已停更：保留空函数仅为兼容旧调用，不再改 ios/project.yml
+  return false;
+}
+
 function applyVersion(next) {
   const pkg = readPkg();
   const old = pkg.version;
@@ -112,13 +117,12 @@ function applyVersion(next) {
   fs.writeFileSync(PKG, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
   const htmlChanged = syncLoginBadge(next);
   const assetChanged = syncAssetVersion(next);
-  const iosChanged = syncIosVersion(next);
   const info = writeBuildStamp(next);
   console.log('版本 ' + old + ' → ' + next + '（构建 ' + info.build + '）');
   console.log('  package.json       已更新');
   console.log('  登录页兜底标签      ' + (htmlChanged ? '已同步' : '未找到标签，跳过'));
   console.log('  静态资源缓存版本    ' + (assetChanged ? '已同步 ?v=' + next : '已是最新'));
-  console.log('  ios/project.yml     ' + (iosChanged ? '已同步（build 号 +1）' : '未找到版本字段，跳过'));
+  console.log('  iOS 包              已停更，跳过 ios/project.yml');
   return info;
 }
 

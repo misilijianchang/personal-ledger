@@ -2255,3 +2255,16 @@
     .perm-list{grid-template-columns:1fr}
     .skin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
+
+  /* ================= v11：权限按用户（用户管理权限弹窗） ================= */
+  .utag.perm{background:var(--brand-soft);color:var(--brand)}
+  .modal-box.perms{width:620px;max-height:88vh;overflow:auto}
+  .modal-box.perms .set-sub-t{margin:14px 0 9px}
+  .modal-box.perms .perm-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .modal-box.perms .perm-item{padding:9px 11px;font-size:12.5px;border-radius:11px;background:#fff;border-color:#f1e4db}
+  .modal-box.perms .perm-item:hover{border-color:var(--brand-3);background:var(--brand-soft)}
+  .modal-box.perms .modal-acts{margin-top:16px}
+  @media (max-width:560px){
+    .modal-box.perms{width:100%}
+    .modal-box.perms .perm-list{grid-template-columns:1fr}
+  }

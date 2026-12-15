@@ -3,6 +3,7 @@
 const express = require('express');
 const config = require('../config');
 const repo = require('../repository');
+const permsLib = require('../lib/perms');
 const { readCookie, asyncRoute, clientIp, httpError } = require('../lib/http');
 
 const router = express.Router();
@@ -74,7 +75,8 @@ function publicUser(row) {
     username: row.username,
     displayName: row.display_name || null,
     role: row.role === 'admin' ? 'admin' : 'member',
-    status: row.status === 'disabled' ? 'disabled' : 'active'
+    status: row.status === 'disabled' ? 'disabled' : 'active',
+    perms: permsLib.parse(row.perms)
   };
 }
 
@@ -92,7 +94,8 @@ const loadSession = asyncRoute(async function (req, res, next) {
         id: row.user_id,
         username: row.username,
         role: row.role === 'admin' ? 'admin' : 'member',
-        displayName: row.display_name || null
+        displayName: row.display_name || null,
+        perms: permsLib.parse(row.perms)
       };
     }
   }
@@ -128,7 +131,12 @@ router.get('/status', asyncRoute(async function (req, res) {
     hasUser: total > 0,
     userCount: total,
     authed: !!req.user,
-    user: req.user ? { username: req.user.username, role: req.user.role, displayName: req.user.displayName } : null,
+    user: req.user ? {
+      username: req.user.username,
+      role: req.user.role,
+      displayName: req.user.displayName,
+      perms: req.user.perms
+    } : null,
     username: req.user ? req.user.username : null,
     version: config.app.version,
     build: config.app.build
@@ -139,6 +147,15 @@ router.get('/status', asyncRoute(async function (req, res) {
 router.get('/me', requireAuth, asyncRoute(async function (req, res) {
   const row = await repo.findUserById(req.user.id);
   res.json({ ok: true, user: publicUser(row) });
+}));
+
+/* 保存当前登录用户自己的菜单 / 按钮权限（每个用户独立，存 app_user.perms） */
+router.patch('/me/perms', requireAuth, asyncRoute(async function (req, res) {
+  const cleaned = permsLib.clean(req.body && req.body.perms);
+  const n = permsLib.count(cleaned);
+  await repo.updateUser(req.user.id, { perms: n ? cleaned : null });
+  await repo.logChange(req.user.id, 'auth.perms', '隐藏 ' + n + ' 项', clientIp(req));
+  res.json({ ok: true, perms: cleaned, permCount: n });
 }));
 
 /* 首次使用：创建第一个管理员账户 */
@@ -171,7 +188,7 @@ router.post('/setup', asyncRoute(async function (req, res) {
     authed: true,
     hasUser: true,
     username: created.username,
-    user: { username: created.username, role: 'admin', displayName: created.displayName }
+    user: { username: created.username, role: 'admin', displayName: created.displayName, perms: permsLib.empty() }
   });
 }));
 

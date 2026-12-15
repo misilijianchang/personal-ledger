@@ -7,7 +7,7 @@ const { hashPassword, verifyPassword, newToken } = require('./lib/security');
 
 /* ------------------------------------------------------------------ 账户 */
 
-const USER_COLS = 'id, username, display_name, role, status, created_by, pwd_algo, pwd_salt, pwd_hash,' +
+const USER_COLS = 'id, username, display_name, role, status, created_by, perms, pwd_algo, pwd_salt, pwd_hash,' +
   ' created_at, pwd_changed_at, last_login_at, login_count';
 
 /** 是否已经建过账户（用于判断首次使用） */
@@ -38,7 +38,7 @@ async function findUserByUsername(username) {
 /** 用户列表（含各自数据量，供管理页展示） */
 async function listUsers() {
   const [rows] = await db.getPool().query(
-    'SELECT u.id, u.username, u.display_name, u.role, u.status, u.created_at, u.created_by,' +
+    'SELECT u.id, u.username, u.display_name, u.role, u.status, u.perms, u.created_at, u.created_by,' +
     ' u.last_login_at, u.login_count,' +
     ' (SELECT COUNT(*) FROM ledger_state s WHERE s.user_id = u.id) AS has_state,' +
     ' (SELECT COUNT(*) FROM doc_item d WHERE d.user_id = u.id) AS docs,' +
@@ -76,7 +76,7 @@ async function createUser(input) {
   return { id: res.insertId, username: username, displayName: displayName, role: role };
 }
 
-/** 改角色 / 状态 / 显示名 */
+/** 改角色 / 状态 / 显示名 / 权限（perms 传已规范化的 {menus,btns}） */
 async function updateUser(id, patch) {
   const sets = [];
   const args = [];
@@ -91,6 +91,10 @@ async function updateUser(id, patch) {
   if (patch.displayName !== undefined) {
     sets.push('display_name = ?');
     args.push(patch.displayName ? String(patch.displayName).slice(0, 64) : null);
+  }
+  if (patch.perms !== undefined) {
+    sets.push('perms = ?');
+    args.push(patch.perms ? JSON.stringify(patch.perms) : null);
   }
   if (!sets.length) return false;
   args.push(id);
@@ -140,7 +144,7 @@ async function createSession(userId, opts) {
 async function findSession(token) {
   if (!token) return null;
   const [rows] = await db.getPool().query(
-    'SELECT s.token, s.user_id, s.remember, s.expires_at, u.username, u.role, u.status, u.display_name' +
+    'SELECT s.token, s.user_id, s.remember, s.expires_at, u.username, u.role, u.status, u.display_name, u.perms' +
     ' FROM user_session s JOIN app_user u ON u.id = s.user_id' +
     " WHERE s.token = ? AND s.expires_at > NOW() AND u.status = 'active' LIMIT 1",
     [token]

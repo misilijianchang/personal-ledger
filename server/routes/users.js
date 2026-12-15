@@ -16,6 +16,7 @@
 
 const express = require('express');
 const repo = require('../repository');
+const permsLib = require('../lib/perms');
 const { asyncRoute, clientIp, httpError } = require('../lib/http');
 const { requireAdmin, assertPassword, assertUsername } = require('./auth');
 
@@ -24,6 +25,7 @@ const router = express.Router();
 router.use(requireAdmin);
 
 function shape(row) {
+  const perms = permsLib.parse(row.perms);
   return {
     id: row.id,
     username: row.username,
@@ -33,6 +35,8 @@ function shape(row) {
     createdAt: row.created_at,
     lastLoginAt: row.last_login_at,
     loginCount: row.login_count,
+    perms: perms,
+    permCount: permsLib.count(perms),
     hasState: !!row.has_state,
     docs: Number(row.docs || 0),
     events: Number(row.events || 0),
@@ -121,11 +125,17 @@ router.patch('/:id', asyncRoute(async function (req, res) {
     }
   }
 
+  if (body.perms !== undefined) {
+    patch.perms = permsLib.clean(body.perms);
+  }
+
   if (!Object.keys(patch).length) throw httpError(400, '没有需要修改的内容');
 
   await repo.updateUser(id, patch);
+  const logged = Object.assign({}, patch);
+  if (logged.perms !== undefined) logged.perms = '隐藏 ' + permsLib.count(logged.perms) + ' 项';
   await repo.logChange(req.user.id, 'user.update',
-    target.username + ' · ' + JSON.stringify(patch), clientIp(req));
+    target.username + ' · ' + JSON.stringify(logged), clientIp(req));
 
   const row = await repo.findUserById(id);
   res.json({ ok: true, user: shape(row) });

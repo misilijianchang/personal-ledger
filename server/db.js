@@ -3,6 +3,7 @@
 const fs = require('fs');
 const mysql = require('mysql2/promise');
 const config = require('./config');
+const permsLib = require('./lib/perms');
 
 let pool = null;
 let ready = false;
@@ -44,7 +45,7 @@ async function ensureDatabase() {
 }
 
 /**
- * 结构迁移：v1（单账户）→ v2（多用户 / 角色 / 状态）
+ * 结构迁移：v1（单账户）→ v2（多用户 / 角色 / 状态）→ v3（权限按用户存 app_user.perms）
  * 幂等：列或索引已存在就跳过，可反复执行。
  */
 async function migrate(conn) {
@@ -58,7 +59,8 @@ async function migrate(conn) {
     { col: 'display_name', sql: "ALTER TABLE `app_user` ADD COLUMN `display_name` VARCHAR(64) NULL COMMENT '显示名，可留空' AFTER `username`" },
     { col: 'role', sql: "ALTER TABLE `app_user` ADD COLUMN `role` ENUM('admin','member') NOT NULL DEFAULT 'member' COMMENT 'admin=管理员 member=普通用户' AFTER `display_name`" },
     { col: 'status', sql: "ALTER TABLE `app_user` ADD COLUMN `status` ENUM('active','disabled') NOT NULL DEFAULT 'active' COMMENT 'disabled 无法登录' AFTER `role`" },
-    { col: 'created_by', sql: "ALTER TABLE `app_user` ADD COLUMN `created_by` BIGINT UNSIGNED NULL COMMENT '由哪个管理员创建' AFTER `status`" }
+    { col: 'created_by', sql: "ALTER TABLE `app_user` ADD COLUMN `created_by` BIGINT UNSIGNED NULL COMMENT '由哪个管理员创建' AFTER `status`" },
+    { col: 'perms', sql: "ALTER TABLE `app_user` ADD COLUMN `perms` JSON NULL COMMENT '该用户的菜单/按钮权限（只记录隐藏项）' AFTER `created_by`" }
   ];
   for (const step of steps) {
     if (!has.has(step.col)) await conn.query(step.sql);
@@ -78,8 +80,39 @@ async function migrate(conn) {
     }
   }
 
+  /* v3：把旧版存于各用户台账 JSON（ledger_state.payload.perms）里的权限搬到 app_user.perms，并清理旧字段 */
   await conn.query(
-    "INSERT INTO `app_meta` (`k`, `v`) VALUES ('schema_version', '2')" +
+    "UPDATE `app_user` u JOIN `ledger_state` s ON s.user_id = u.id" +
+    " SET u.`perms` = JSON_EXTRACT(s.`payload`, '$.perms')" +
+    " WHERE u.`perms` IS NULL" +
+    " AND JSON_EXTRACT(s.`payload`, '$.perms') IS NOT NULL" +
+    " AND JSON_TYPE(JSON_EXTRACT(s.`payload`, '$.perms')) = 'OBJECT'"
+  );
+  const [legacy] = await conn.query(
+    "SELECT `user_id` FROM `ledger_state` WHERE JSON_CONTAINS_PATH(`payload`, 'one', '$.perms')"
+  );
+  if (legacy.length) {
+    await conn.query(
+      "UPDATE `ledger_state` SET `payload` = JSON_REMOVE(`payload`, '$.perms')," +
+      " `payload_bytes` = LENGTH(CAST(JSON_REMOVE(`payload`, '$.perms') AS CHAR))" +
+      " WHERE JSON_CONTAINS_PATH(`payload`, 'one', '$.perms')"
+    );
+  }
+  /* 清洗已有 perms（白名单、锁定菜单、去空值） */
+  const [saved] = await conn.query('SELECT `id`, `perms` FROM `app_user` WHERE `perms` IS NOT NULL');
+  for (const row of saved) {
+    const cleaned = permsLib.parse(row.perms);
+    const isEmpty = permsLib.count(cleaned) === 0;
+    const nextJson = isEmpty ? null : JSON.stringify(cleaned);
+    if (nextJson === null) {
+      await conn.query('UPDATE `app_user` SET `perms` = NULL WHERE `id` = ?', [row.id]);
+    } else if (typeof row.perms === 'string' && row.perms !== nextJson) {
+      await conn.query('UPDATE `app_user` SET `perms` = ? WHERE `id` = ?', [nextJson, row.id]);
+    }
+  }
+
+  await conn.query(
+    "INSERT INTO `app_meta` (`k`, `v`) VALUES ('schema_version', '3')" +
     ' ON DUPLICATE KEY UPDATE `v` = VALUES(`v`)'
   );
 }

@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS `app_user` (
   `role`           ENUM('admin','member') NOT NULL DEFAULT 'member' COMMENT 'admin=管理员 member=普通用户',
   `status`         ENUM('active','disabled') NOT NULL DEFAULT 'active' COMMENT 'disabled 无法登录',
   `created_by`     BIGINT UNSIGNED NULL COMMENT '由哪个管理员创建',
+  `perms`          JSON            NULL COMMENT '该用户的菜单/按钮权限（只记录隐藏项）',
   `pwd_algo`       VARCHAR(16)     NOT NULL DEFAULT 'scrypt',
   `pwd_salt`       CHAR(32)        NOT NULL,
   `pwd_hash`       CHAR(128)       NOT NULL,
@@ -109,5 +110,5 @@ CREATE TABLE IF NOT EXISTS `change_log` (
   KEY `idx_user_time` (`user_id`, `created_at`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '变更流水';
 
-INSERT INTO `app_meta` (`k`, `v`) VALUES ('schema_version', '2')
+INSERT INTO `app_meta` (`k`, `v`) VALUES ('schema_version', '3')
   ON DUPLICATE KEY UPDATE `v` = `v`;

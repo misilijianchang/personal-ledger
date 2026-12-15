@@ -154,7 +154,6 @@
       loanRecords: [],
       cash: defaultCash(),
       skin: 'coral',
-      perms: { menus: {}, btns: {} },
       docs: [],
       testDocs: [],
       envs: [],
@@ -241,17 +240,31 @@
   }
 
   // 权限只记录「被关掉」的项，缺省即开启
+  var PERM_MENU_KEYS = ['calc', 'loans', 'cash', 'docs', 'calendar'];
+  var PERM_BTN_KEYS = [
+    'btnSample', 'btnTemplate', 'btnImport', 'btnBackup', 'btnExportCsv',
+    'btnLoanTemplate', 'btnLoanFromCalc', 'btnLoanImport',
+    'btnCashReset', 'btnCashFillOpen',
+    'calBulkOpen', 'btnSetPwd', 'btnLogout'
+  ];
+
   function cleanPerms(p) {
     var out = { menus: {}, btns: {} };
     if (!p || typeof p !== 'object') return out;
-    ['menus', 'btns'].forEach(function (k) {
-      var src = p[k];
-      if (!src || typeof src !== 'object') return;
-      Object.keys(src).forEach(function (key) {
-        if (src[key] === false || src[key] === 0 || src[key] === '0') out[k][key] = false;
-      });
+    var m = p.menus && typeof p.menus === 'object' ? p.menus : {};
+    var b = p.btns && typeof p.btns === 'object' ? p.btns : {};
+    PERM_MENU_KEYS.forEach(function (key) {
+      if (m[key] === false || m[key] === 0 || m[key] === '0') out.menus[key] = false;
+    });
+    PERM_BTN_KEYS.forEach(function (key) {
+      if (b[key] === false || b[key] === 0 || b[key] === '0') out.btns[key] = false;
     });
     return out;
+  }
+
+  function permCount(p) {
+    var c = cleanPerms(p);
+    return Object.keys(c.menus).length + Object.keys(c.btns).length;
   }
 
   function numOr(v, fb) {
@@ -354,7 +367,6 @@
       loanRecords: cleanRecords(obj.loanRecords),
       cash: normalizeCash(obj.cash),
       skin: ['coral', 'jade', 'ocean', 'slate', 'rose', 'violet', 'honey', 'indigo', 'mint'].indexOf(obj.skin) >= 0 ? obj.skin : 'coral',
-      perms: cleanPerms(obj.perms),
       docs: cleanDocs(obj.docs),
       testDocs: cleanDocs(obj.testDocs),
       envs: cleanDocs(obj.envs),
@@ -1344,7 +1356,7 @@
 
   /* ---------------- 服务端接口 / 同步状态 ---------------- */
 
-  var auth = { hasUser: false, authed: false, username: '', role: 'member' };
+  var auth = { hasUser: false, authed: false, username: '', role: 'member', perms: { menus: {}, btns: {} } };
   var sync = { level: 'idle', at: null, err: '', timer: null, busy: false, pending: false, rev: 0 };
 
   function api(path, opt) {
@@ -1522,6 +1534,7 @@
       auth.authed = !!d.authed;
       auth.username = d.username || '';
       auth.role = (d.user && d.user.role) || 'member';
+      auth.perms = cleanPerms(d.user && d.user.perms);
       if (!d.hasUser) { showLogin('setup'); return false; }
       if (!d.authed) { showLogin('login'); return false; }
       hideLogin();
@@ -1635,6 +1648,7 @@
       auth.authed = true;
       auth.username = d.username || name;
       auth.role = (d.user && d.user.role) || (setup ? 'admin' : 'member');
+      auth.perms = cleanPerms(d.user && d.user.perms);
       // 登录后工资 / 年终奖仍默认隐藏，需点「解锁金额」验证密码后才显示
       cashUnlocked = false;
       hideDbDown();
@@ -1660,6 +1674,7 @@
     if (sync.pending) flushSave();
     api('/auth/logout', { method: 'POST' }).catch(function () { /* 离线也允许退出 */ }).then(function () {
       auth.authed = false;
+      auth.perms = cleanPerms(null);
       cashUnlocked = false;
       state = defaultState();
       applyServerState();
@@ -2066,7 +2081,7 @@
       method: 'POST',
       body: { password: v }
     }).then(function () {
-      if (pwdMode === 'set') { auth.hasUser = true; auth.authed = true; }
+      if (pwdMode === 'set') { auth.hasUser = true; auth.authed = true; auth.perms = cleanPerms(null); }
       cashUnlocked = true;
       var cb2 = pwdCallback;
       closePwd();
@@ -2780,14 +2795,12 @@
     var keepRecords = state.loanRecords;
     var keepCash = state.cash;
     var keepSkin = state.skin;
-    var keepPerms = state.perms;
     var keepDocs = state.docs, keepTest = state.testDocs, keepEnvs = state.envs, keepEvents = state.events;
     var next = normalize(obj);
     if (!Array.isArray(obj.loanRecords)) next.loanRecords = keepRecords;
     if (!obj.cash || typeof obj.cash !== 'object') next.cash = keepCash;
     // 参数模板 / 旧备份里没有的扩展数据，保留本机现有内容
     if (!obj.skin) next.skin = keepSkin;
-    if (!obj.perms || typeof obj.perms !== 'object') next.perms = keepPerms;
     if (!Array.isArray(obj.docs)) next.docs = keepDocs;
     if (!Array.isArray(obj.testDocs)) next.testDocs = keepTest;
     if (!Array.isArray(obj.envs)) next.envs = keepEnvs;
@@ -3568,8 +3581,28 @@
   }
 
   function permOn(kind, key) {
-    var g = state.perms && state.perms[kind];
+    var g = auth.perms && auth.perms[kind];
     return !g || g[key] !== false;
+  }
+
+  /* 权限按账户保存在服务端（app_user.perms），本人修改后即时保存 */
+  function saveMyPerms() {
+    var snapshot = cleanPerms(auth.perms);
+    auth.perms = snapshot;
+    applyPerms();
+    renderPermLists();
+    return api('/auth/me/perms', { method: 'PATCH', body: { perms: snapshot } }).then(function (d) {
+      auth.perms = cleanPerms(d.perms);
+      applyPerms();
+      renderPermLists();
+    }).catch(function (err) {
+      toast(err.message || '保存权限失败', true);
+      return api('/auth/me').then(function (d) {
+        auth.perms = cleanPerms(d.user && d.user.perms);
+        applyPerms();
+        renderPermLists();
+      }).catch(function () { /* 网络异常时保留本地状态 */ });
+    });
   }
 
   function pageMenu(name) {
@@ -4465,6 +4498,8 @@
       sub.push('登录 ' + (u.loginCount || 0) + ' 次');
       sub.push(last);
       if (u.hasState) sub.push('台账 ' + u.docs + ' 资料 / ' + u.events + ' 日程');
+      var hideN = permCount(u.perms);
+      sub.push(hideN ? ('隐藏 ' + hideN + ' 项权限') : '默认全部权限');
 
       return '<div class="user-item' + (off ? ' off' : '') + '">' +
         '<div class="user-main">' +
@@ -4472,11 +4507,13 @@
             '<span class="user-name">' + esc(u.username) + '</span>' +
             (self ? '<i class="uself">我</i>' : '') +
             roleTag(u.role) +
+            (hideN ? '<b class="utag perm">自定义权限</b>' : '') +
             (off ? '<b class="utag off">已停用</b>' : '') +
           '</div>' +
           '<div class="user-meta">' + sub.join(' · ') + '</div>' +
         '</div>' +
         '<div class="user-acts">' +
+          '<button class="mini" type="button" data-uact="perms" data-uid="' + u.id + '">权限</button>' +
           '<button class="mini" type="button" data-uact="pwd" data-uid="' + u.id + '">重置密码</button>' +
           '<button class="mini" type="button" data-uact="role" data-uid="' + u.id + '" data-val="' +
             (u.role === 'admin' ? 'member' : 'admin') + '"' + (self ? ' disabled' : '') + '>' +
@@ -4550,6 +4587,62 @@
       });
   }
 
+  /* ---------- 单个用户的权限设置（管理员） ---------- */
+
+  var upPermTarget = null;
+
+  function renderUserPermChecks(perms) {
+    var p = cleanPerms(perms);
+    $('upmMenus').innerHTML = MENU_META.map(function (m) {
+      var on = m.locked ? true : p.menus[m.key] !== false;
+      return '<label class="perm-item' + (on ? '' : ' off') + '"><span>' + esc(m.name) + (m.locked ? '（必选）' : '') + '</span>' +
+        '<input type="checkbox" data-upm="menus" data-key="' + m.key + '"' + (on ? ' checked' : '') + (m.locked ? ' disabled' : '') + '></label>';
+    }).join('');
+    $('upmBtns').innerHTML = BTN_META.map(function (b) {
+      var on = p.btns[b.key] !== false;
+      return '<label class="perm-item' + (on ? '' : ' off') + '"><span>' + esc(b.name) + '</span>' +
+        '<input type="checkbox" data-upm="btns" data-key="' + b.key + '"' + (on ? ' checked' : '') + '></label>';
+    }).join('');
+  }
+
+  function openUserPerm(u) {
+    upPermTarget = u;
+    $('upmTitle').textContent = '「' + u.username + '」的权限';
+    $('upmDesc').textContent = '权限与用户绑定，只影响这一个账户；取消勾选的项目对该用户隐藏，保存后下次刷新或重新登录时生效。';
+    renderUserPermChecks(u.perms);
+    $('upmErr').textContent = '';
+    $('userPermModal').hidden = false;
+  }
+
+  function submitUserPerm() {
+    if (!upPermTarget) return;
+    var perms = { menus: {}, btns: {} };
+    document.querySelectorAll('#userPermModal input[data-upm]').forEach(function (t) {
+      if (!t.checked) perms[t.getAttribute('data-upm')][t.getAttribute('data-key')] = false;
+    });
+    perms = cleanPerms(perms);
+    var target = upPermTarget;
+    var n = permCount(perms);
+    $('upmOk').disabled = true;
+    $('upmErr').textContent = '';
+    api('/users/' + target.id, { method: 'PATCH', body: { perms: perms } }).then(function (d) {
+      $('upmOk').disabled = false;
+      $('userPermModal').hidden = true;
+      var saved = (d && d.user) || {};
+      toast('已保存「' + target.username + '」的权限' + (n ? '（隐藏 ' + n + ' 项）' : '（全部显示）'));
+      if (saved.username === auth.username) {
+        auth.perms = cleanPerms(saved.perms);
+        applyPerms();
+        renderPermLists();
+      }
+      renderUserAdmin(true);
+    }).catch(function (err) {
+      $('upmOk').disabled = false;
+      $('upmErr').textContent = err.message || '保存失败';
+      toast(err.message || '保存失败', true);
+    });
+  }
+
   function onUserAction(e) {
     var btn = e.target.closest('[data-uact]');
     if (!btn) return;
@@ -4559,6 +4652,7 @@
     if (!u) return;
 
     if (act === 'pwd') { openPwdReset(u); return; }
+    if (act === 'perms') { openUserPerm(u); return; }
 
     if (act === 'role' || act === 'status') {
       var body = {};
@@ -4700,12 +4794,10 @@
       if (t.getAttribute && t.getAttribute('data-perm')) {
         var kind = t.getAttribute('data-perm');
         var key = t.getAttribute('data-key');
-        if (!state.perms[kind]) state.perms[kind] = {};
-        if (t.checked) delete state.perms[kind][key];
-        else state.perms[kind][key] = false;
-        persist();
-        renderPermLists();
-        applyPerms();
+        if (!auth.perms[kind]) auth.perms[kind] = {};
+        if (t.checked) delete auth.perms[kind][key];
+        else auth.perms[kind][key] = false;
+        saveMyPerms();
       }
     });
 
@@ -4767,10 +4859,8 @@
     $('setPwd').addEventListener('click', function () { var b = $('btnSetPwd'); if (b) b.click(); });
     $('setLogout').addEventListener('click', function () { var b = $('btnLogout'); if (b) b.click(); });
     $('setResetPerm').addEventListener('click', function () {
-      state.perms = { menus: {}, btns: {} };
-      persist();
-      renderPermLists();
-      applyPerms();
+      auth.perms = cleanPerms(null);
+      saveMyPerms();
       toast('已恢复全部菜单与按钮');
     });
 
@@ -4785,6 +4875,18 @@
     $('upPwd').addEventListener('keydown', function (e) { if (e.key === 'Enter') submitPwdReset(); });
     $('userPwdModal').addEventListener('click', function (e) {
       if (e.target === $('userPwdModal')) $('userPwdModal').hidden = true;
+    });
+    $('upmOk').addEventListener('click', submitUserPerm);
+    $('upmCancel').addEventListener('click', function () { $('userPermModal').hidden = true; });
+    $('userPermModal').addEventListener('change', function (e) {
+      var t = e.target;
+      if (t && t.getAttribute && t.getAttribute('data-upm')) {
+        var lab = t.closest('.perm-item');
+        if (lab) lab.classList.toggle('off', !t.checked);
+      }
+    });
+    $('userPermModal').addEventListener('click', function (e) {
+      if (e.target === $('userPermModal')) $('userPermModal').hidden = true;
     });
   }
 
