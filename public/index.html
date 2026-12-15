@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.3.1"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.3.1">
+<script src="/assets/js/boot.js?v=1.4.0"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.4.0">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -82,7 +82,7 @@
       <b>说明：</b>密码经 scrypt 加盐后保存在服务端 MySQL，登录状态由 HttpOnly 会话 Cookie 校验；台账数据同样存放在数据库，换设备用同一地址登录即可。
     </div>
     <div class="login-ver">
-      <span class="login-ver-tag" id="loginVer">v1.3.1</span>
+      <span class="login-ver-tag" id="loginVer">v1.4.0</span>
       <span class="login-ver-sep" aria-hidden="true"></span>
       <span class="login-ver-build" id="loginVerBuild">构建 —</span>
     </div>
@@ -140,10 +140,34 @@
         <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.6h17M8 3v4M16 3v4"/><path d="M7.5 13.2h2m5 0h2M7.5 16.8h2m5 0h2"/></svg></span>
         <span class="tab-txt"><b>日程安排</b><i>还款 · 记账 · 待办</i></span>
       </button>
-      <button class="tab" type="button" data-page="settings" data-menu="settings">
+      <button class="tab tab-group" type="button" data-page="settings" data-menu="settings" aria-expanded="false">
         <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3v2.6M12 18.4V21M3 12h2.6M18.4 12H21M5.6 5.6l1.9 1.9M16.5 16.5l1.9 1.9M18.4 5.6l-1.9 1.9M7.5 16.5l-1.9 1.9"/></svg></span>
-        <span class="tab-txt"><b>设置</b><i>皮肤 · 备份 · 权限</i></span>
+        <span class="tab-txt"><b>设置</b><i>更新 · 皮肤 · 备份 · 权限</i></span>
+        <span class="tab-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></span>
       </button>
+      <div class="side-sub" id="subSettings" hidden>
+        <button class="sub-tab" type="button" data-page="settings-update" data-menu="settings">
+          <span class="sub-name">版本与更新</span>
+        </button>
+        <button class="sub-tab" type="button" data-page="settings-skin" data-menu="settings">
+          <span class="sub-name">皮肤外观</span><em class="sub-num">9</em>
+        </button>
+        <button class="sub-tab" type="button" data-page="settings-backup" data-menu="settings">
+          <span class="sub-name">备份与恢复</span>
+        </button>
+        <button class="sub-tab" type="button" data-page="settings-perms" data-menu="settings">
+          <span class="sub-name">菜单与按钮</span>
+        </button>
+        <button class="sub-tab" type="button" data-page="settings-account" data-menu="settings">
+          <span class="sub-name">账户与数据</span>
+        </button>
+        <button class="sub-tab" type="button" data-page="settings-mobile" data-menu="settings">
+          <span class="sub-name">手机端</span>
+        </button>
+        <button class="sub-tab" type="button" id="subSettingsUsers" data-page="settings-users" data-menu="settings" hidden>
+          <span class="sub-name">用户管理</span>
+        </button>
+      </div>
     </nav>
 
     <div class="side-tip">
@@ -774,98 +798,184 @@
     <div class="page-head">
       <div>
         <h2>设置</h2>
-        <p>版本与更新、皮肤、备份开关、菜单与按钮权限保存在数据库，随账户一起同步</p>
+        <p>版本更新、皮肤外观、备份、权限与账户，按分类收进了左侧「设置」二级菜单</p>
       </div>
     </div>
 
-    <div class="set-grid">
-      <section class="card set-update" id="updateCard">
-        <div class="card-head">
-          <h2>版本与更新</h2>
-          <span class="hint" id="updChannel">GitHub Releases</span>
-        </div>
-        <div class="upd-top">
-          <div class="upd-ver">
-            <span class="upd-badge" id="updNow">v1.3.0</span>
-            <span class="upd-build" id="updBuild">构建 —</span>
+    <!-- 窄屏二级菜单（宽屏时菜单在左侧栏「设置」下面） -->
+    <div class="set-tabs" role="tablist" aria-label="设置分类">
+      <button class="set-tab on" type="button" data-page="settings-update" data-menu="settings">版本与更新</button>
+      <button class="set-tab" type="button" data-page="settings-skin" data-menu="settings">皮肤外观</button>
+      <button class="set-tab" type="button" data-page="settings-backup" data-menu="settings">备份与恢复</button>
+      <button class="set-tab" type="button" data-page="settings-perms" data-menu="settings">菜单与按钮</button>
+      <button class="set-tab" type="button" data-page="settings-account" data-menu="settings">账户与数据</button>
+      <button class="set-tab" type="button" data-page="settings-mobile" data-menu="settings">手机端</button>
+      <button class="set-tab" type="button" id="setTabUsers" data-page="settings-users" data-menu="settings" hidden>用户管理</button>
+    </div>
+
+    <div class="set-body">
+      <!-- 版本与更新 -->
+      <section class="set-panel" id="set-update">
+        <div class="set-card">
+          <div class="set-panel-head">
+            <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 0 1-14.6 5.9L4 16"/><path d="M3.5 12A8.5 8.5 0 0 1 18.1 6.1L20 8"/><path d="M4 21v-5h5M20 3v5h-5"/></svg></span>
+            <div class="sp-t">
+              <h3>版本与更新</h3>
+              <p>查看当前版本与更新内容，桌面安装版可一键自动下载并静默升级</p>
+            </div>
+            <span class="hint" id="updChannel">GitHub Releases</span>
           </div>
-          <div class="upd-state" id="updState" data-state="idle">正在读取版本信息…</div>
-          <div class="upd-acts">
-            <button class="btn primary" type="button" id="updCheck">检查更新</button>
-            <a class="btn primary upd-install" id="updInstallBtn" hidden href="#">下载并安装</a>
-            <a class="btn ghost" id="updDownload" href="https://github.com/misilijianchang/personal-ledger/releases" target="_blank" rel="noopener">下载最新版</a>
-            <a class="btn ghost" id="updReleases" href="https://github.com/misilijianchang/personal-ledger/releases" target="_blank" rel="noopener">打开发布页 ↗</a>
+          <div class="upd-hero">
+            <div class="upd-ver">
+              <span class="upd-badge" id="updNow">v1.4.0</span>
+              <span class="upd-build" id="updBuild">构建 —</span>
+            </div>
+            <div class="upd-state" id="updState" data-state="idle">正在读取版本信息…</div>
+            <div class="upd-acts">
+              <button class="btn primary" type="button" id="updCheck">检查更新</button>
+              <a class="btn primary upd-install" id="updInstallBtn" hidden href="#">下载并安装</a>
+              <a class="btn ghost" id="updDownload" hidden href="#">下载最新版</a>
+            </div>
+            <div class="upd-progress" id="updProgress" hidden><i id="updBar"></i></div>
+            <p class="set-note upd-tip" id="updTip">Windows 安装版点击「检查更新」，发现新版本会自动下载、停止服务并静默安装，随后重启为新版；便携版与网页版可点「下载最新版」手动更新。</p>
           </div>
-          <div class="upd-progress" id="updProgress" hidden><i id="updBar"></i></div>
-          <p class="set-note upd-tip" id="updTip">「打开发布页」会跳到 GitHub Releases，可直接下载 Windows 安装包、便携版与 iOS 未签名包；Windows 安装版点击「检查更新」发现新版本后会自动下载、停止服务并静默安装，随后重启为新版。</p>
         </div>
         <div class="upd-notes" id="updNotes"></div>
       </section>
 
-      <section class="card">
-        <div class="card-head"><h2>皮肤</h2><span class="hint">点选即时生效</span></div>
-        <div class="skin-grid" id="skinGrid"></div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h2>备份</h2><span class="hint">导出文件 / 写入本机文件夹</span></div>
-        <label class="set-switch">
-          <input type="checkbox" id="setBkAuto">
-          <span class="ss-track"><i></i></span>
-          <span class="ss-txt"><b>自动备份</b><em>数据改动 3 秒后写入所选文件夹</em></span>
-        </label>
-        <p class="set-note" id="setBkState">—</p>
-        <div class="set-actions">
-          <button class="btn ghost" type="button" id="setBkOpen">打开备份面板</button>
-          <button class="btn ghost" type="button" id="setBkDownload">下载 JSON</button>
+      <!-- 皮肤外观 -->
+      <section class="set-panel" id="set-skin" hidden>
+        <div class="set-card">
+          <div class="set-panel-head">
+            <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.4 0 2.2-.9 2.2-2 0-1.5-1.1-1.9-1.1-3 0-.9.8-1.6 1.8-1.6h2.2a3.7 3.7 0 0 0 3.7-3.7c0-4-4-7.3-8.8-7.3Z"/><circle cx="7.7" cy="11.4" r="1.1"/><circle cx="10.4" cy="7.8" r="1.1"/><circle cx="14.9" cy="8.1" r="1.1"/></svg></span>
+            <div class="sp-t">
+              <h3>皮肤外观</h3>
+              <p>9 款主题配色，点选即时生效并随账户同步到所有设备</p>
+            </div>
+            <span class="hint">点选即时生效</span>
+          </div>
+          <div class="skin-grid" id="skinGrid"></div>
         </div>
       </section>
 
-      <section class="card set-perm">
-        <div class="card-head"><h2>菜单权限</h2><span class="hint">隐藏不需要的入口</span></div>
-        <div class="perm-list" id="permMenus"></div>
-        <div class="card-head" style="margin-top:18px"><h2>按钮权限</h2><span class="hint">控制顶栏与页内操作按钮</span></div>
-        <div class="perm-list" id="permBtns"></div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h2>账户与数据</h2><span class="hint">MySQL</span></div>
-        <p class="set-who" id="setWho">—</p>
-        <div class="set-actions col">
-          <button class="btn ghost" type="button" id="setPwd">修改访问密码</button>
-          <button class="btn ghost" type="button" id="setLogout">退出登录</button>
-          <button class="btn ghost danger" type="button" id="setResetPerm">恢复全部权限</button>
-        </div>
-        <p class="set-note">台账、贷款记录、资料与日程全部保存在服务端 MySQL（库 <code>personal_ledger</code>）：换设备打开同一服务地址登录即可看到同一份数据；仍可用「备份」把 JSON 导出到本地。</p>
-      </section>
-
-      <section class="card" id="mobileCard">
-        <div class="card-head"><h2>手机端</h2><span class="hint">装到主屏，像 App 一样用</span></div>
-        <ol class="mob-steps">
-          <li><b>iPhone / iPad</b>：用 Safari 打开 <code id="mobUrl">本页地址</code>，点底部「分享」按钮 →「添加到主屏幕」→「添加」。</li>
-          <li><b>Android</b>：用 Chrome 打开同一地址，点右上角菜单 →「安装应用」或「添加到主屏幕」。</li>
-          <li>从主屏图标进入后是全屏、无地址栏的独立窗口；数据仍在服务端 MySQL，与电脑上是同一份。</li>
-        </ol>
-        <p class="set-note" id="mobState">—</p>
-      </section>
-
-      <section class="card set-users" id="userAdminCard" hidden>
-        <div class="card-head"><h2>用户管理</h2><span class="hint" id="userCountHint">—</span></div>
-        <div class="user-list" id="userList"></div>
-        <div class="user-new">
-          <p class="user-new-t">添加用户</p>
-          <div class="user-form">
-            <input id="nuName" type="text" maxlength="32" placeholder="用户名 2-32 位" autocomplete="off">
-            <input id="nuDisplay" type="text" maxlength="64" placeholder="显示名（可选）" autocomplete="off">
-            <input id="nuPwd" type="password" inputmode="numeric" maxlength="8" placeholder="4-8 位数字密码" autocomplete="new-password">
-            <select id="nuRole">
-              <option value="member">普通用户</option>
-              <option value="admin">管理员</option>
-            </select>
-            <button class="btn primary" type="button" id="nuAdd">添加</button>
+      <!-- 备份与恢复 -->
+      <section class="set-panel" id="set-backup" hidden>
+        <div class="set-card">
+          <div class="set-panel-head">
+            <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5Z"/><path d="M4 9.5h16"/><path d="M9 13.2h6"/></svg></span>
+            <div class="sp-t">
+              <h3>备份与恢复</h3>
+              <p>把台账数据导出为 JSON，或自动写入本机文件夹</p>
+            </div>
+            <span class="hint">导出 / 自动写入</span>
+          </div>
+          <label class="set-switch set-switch-card">
+            <input type="checkbox" id="setBkAuto">
+            <span class="ss-track"><i></i></span>
+            <span class="ss-txt"><b>自动备份</b><em>数据改动 3 秒后写入所选文件夹</em></span>
+          </label>
+          <p class="set-note" id="setBkState">—</p>
+          <div class="set-actions">
+            <button class="btn primary" type="button" id="setBkOpen">打开备份面板</button>
+            <button class="btn ghost" type="button" id="setBkDownload">下载 JSON</button>
           </div>
         </div>
-        <p class="set-note">每个账户有独立的台账、资料与日程，互相看不到；普通用户无法进入本页。</p>
+      </section>
+
+      <!-- 菜单与按钮 -->
+      <section class="set-panel" id="set-perms" hidden>
+        <div class="set-card">
+          <div class="set-panel-head">
+            <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 5 6v5.4c0 4.3 2.9 7.8 7 9.4 4.1-1.6 7-5.1 7-9.4V6Z"/><path d="m9 12 2.1 2.1L15.2 10"/></svg></span>
+            <div class="sp-t">
+              <h3>菜单与按钮</h3>
+              <p>隐藏不需要的入口与操作按钮，设置页始终可见</p>
+            </div>
+            <span class="hint">按需隐藏</span>
+          </div>
+          <h4 class="set-sub-t">菜单权限</h4>
+          <div class="perm-list" id="permMenus"></div>
+          <h4 class="set-sub-t">按钮权限</h4>
+          <div class="perm-list" id="permBtns"></div>
+          <div class="set-actions">
+            <button class="btn ghost" type="button" id="setResetPerm">恢复全部菜单与按钮</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 账户与数据 -->
+      <section class="set-panel" id="set-account" hidden>
+        <div class="set-card">
+          <div class="set-panel-head">
+            <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 20.2c.7-3.6 3.6-5.8 7.2-5.8s6.5 2.2 7.2 5.8"/></svg></span>
+            <div class="sp-t">
+              <h3>账户与数据</h3>
+              <p>当前登录账户、访问密码与服务端数据库说明</p>
+            </div>
+            <span class="hint">MySQL</span>
+          </div>
+          <div class="acct-row">
+            <span class="acct-ava" id="setWhoAva">账</span>
+            <div class="acct-main">
+              <p class="set-who" id="setWho">—</p>
+              <span class="acct-sub">台账数据保存在服务端 MySQL · 库 personal_ledger</span>
+            </div>
+          </div>
+          <div class="set-actions">
+            <button class="btn ghost" type="button" id="setPwd">修改访问密码</button>
+            <button class="btn ghost danger" type="button" id="setLogout">退出登录</button>
+          </div>
+          <p class="set-note">台账、贷款记录、资料与日程全部保存在服务端 MySQL（库 <code>personal_ledger</code>）：换设备打开同一服务地址登录即可看到同一份数据；仍可用「备份与恢复」把 JSON 导出到本地。</p>
+        </div>
+      </section>
+
+      <!-- 手机端 -->
+      <section class="set-panel" id="set-mobile" hidden>
+        <div class="set-card">
+          <div class="set-panel-head">
+            <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M10.6 18.2h2.8"/></svg></span>
+            <div class="sp-t">
+              <h3>手机端</h3>
+              <p>装到主屏幕，像 App 一样全屏使用，数据与电脑端同步</p>
+            </div>
+            <span class="hint">添加到主屏幕</span>
+          </div>
+          <ol class="mob-steps">
+            <li><b>iPhone / iPad</b>：用 Safari 打开 <code id="mobUrl">本页地址</code>，点底部「分享」按钮 →「添加到主屏幕」→「添加」。</li>
+            <li><b>Android</b>：用 Chrome 打开同一地址，点右上角菜单 →「安装应用」或「添加到主屏幕」。</li>
+            <li>从主屏图标进入后是全屏、无地址栏的独立窗口；数据仍在服务端 MySQL，与电脑上是同一份。</li>
+          </ol>
+          <p class="set-note" id="mobState">—</p>
+        </div>
+      </section>
+
+      <!-- 用户管理 -->
+      <section class="set-panel" id="set-users" hidden>
+        <div class="set-card" id="userAdminCard">
+          <div class="set-panel-head">
+            <span class="sp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.8" r="3.1"/><path d="M3.4 19.4c.6-3 2.9-4.9 5.6-4.9s5 1.9 5.6 4.9"/><path d="M16.2 6.1a3 3 0 0 1 0 5.8M18.2 15.1c1.4.7 2.3 2.1 2.6 4.1"/></svg></span>
+            <div class="sp-t">
+              <h3>用户管理</h3>
+              <p>添加、停用账户与重置密码，仅管理员可见</p>
+            </div>
+            <span class="hint" id="userCountHint">—</span>
+          </div>
+          <div class="user-list" id="userList"></div>
+          <div class="user-new">
+            <p class="user-new-t">添加用户</p>
+            <div class="user-form">
+              <input id="nuName" type="text" maxlength="32" placeholder="用户名 2-32 位" autocomplete="off">
+              <input id="nuDisplay" type="text" maxlength="64" placeholder="显示名（可选）" autocomplete="off">
+              <input id="nuPwd" type="password" inputmode="numeric" maxlength="8" placeholder="4-8 位数字密码" autocomplete="new-password">
+              <select id="nuRole">
+                <option value="member">普通用户</option>
+                <option value="admin">管理员</option>
+              </select>
+              <button class="btn primary" type="button" id="nuAdd">添加</button>
+            </div>
+          </div>
+          <p class="set-note">每个账户有独立的台账、资料与日程，互相看不到；普通用户无法进入本页。</p>
+        </div>
       </section>
     </div>
   </section>
@@ -999,6 +1109,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.3.1"></script>
+<script src="/assets/js/app.js?v=1.4.0"></script>
 </body>
 </html>

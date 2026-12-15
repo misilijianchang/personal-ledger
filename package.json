@@ -1,6 +1,6 @@
 {
   "name": "personal-ledger",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "private": true,
   "description": "个人资金台账管家 —— 房贷试算 / 贷款计划 / 现金流台账 / 资料与日程，Node + MySQL 应用包",
   "type": "commonjs",

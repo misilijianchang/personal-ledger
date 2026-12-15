@@ -159,7 +159,7 @@ async function fetchReleases(token) {
   } catch (err) {
     return {
       state: 'offline',
-      message: '无法连接 GitHub（' + (err.message || '网络错误') + '），请稍后再试，或直接打开发布页查看。',
+      message: '无法连接 GitHub（' + (err.message || '网络错误') + '），请稍后再试。',
       latest: null,
       hasUpdate: false
     };
@@ -169,7 +169,7 @@ async function fetchReleases(token) {
     if (!token) {
       return {
         state: 'private',
-        message: 'GitHub 仓库为私有，应用内无法匿名检查更新。点击「打开发布页」登录后即可查看最新版本并下载。',
+        message: 'GitHub 仓库为私有，应用内无法匿名检查更新。',
         latest: null,
         hasUpdate: false
       };

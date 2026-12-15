@@ -353,7 +353,7 @@
       prepayments: [],
       loanRecords: cleanRecords(obj.loanRecords),
       cash: normalizeCash(obj.cash),
-      skin: ['coral', 'jade', 'ocean', 'slate'].indexOf(obj.skin) >= 0 ? obj.skin : 'coral',
+      skin: ['coral', 'jade', 'ocean', 'slate', 'rose', 'violet', 'honey', 'indigo', 'mint'].indexOf(obj.skin) >= 0 ? obj.skin : 'coral',
       perms: cleanPerms(obj.perms),
       docs: cleanDocs(obj.docs),
       testDocs: cleanDocs(obj.testDocs),
@@ -2801,7 +2801,7 @@
     refreshNavCounts();
     applyPerms();
     if (currentPage.indexOf('docs-') === 0) renderDocsPage(currentPage);
-    if (currentPage === 'settings') renderSettings();
+    if (currentPage.indexOf('settings-') === 0) renderSettings();
     if (currentPage === 'home') renderHome();
     persist();
   }
@@ -2906,24 +2906,33 @@
 
   function switchPage(name) {
     if (name === 'docs') name = lastDocPage;
+    if (name === 'settings') name = lastSetPage || 'settings-update';
     if (!permOn('menus', pageMenu(name))) {
       var first = MENU_META.filter(function (m) { return permOn('menus', m.key); })[0];
       if (!first) return;
-      name = first.key === 'docs' ? lastDocPage : first.key;
+      name = first.key === 'docs' ? lastDocPage : first.key === 'settings' ? (lastSetPage || 'settings-update') : first.key;
     }
 
+    var isSet = name.indexOf('settings-') === 0;
     currentPage = name;
     if (name.indexOf('docs-') !== 0) groupOpen = false;
+    if (!isSet) setGroupOpen = false;
     document.querySelectorAll('#tabs .tab').forEach(function (b) {
       if (b.classList.contains('tab-group')) b.classList.remove('on');
       else b.classList.toggle('on', b.getAttribute('data-page') === name);
     });
+    var pageKey = isSet ? 'settings' : name;
     document.querySelectorAll('.page').forEach(function (p) {
-      p.hidden = p.id !== 'page-' + name;
+      p.hidden = p.id !== 'page-' + pageKey;
     });
-    document.querySelectorAll('.sub-tab,.doc-tab').forEach(function (b) {
+    document.querySelectorAll('.sub-tab,.doc-tab,.set-tab').forEach(function (b) {
       b.classList.toggle('on', b.getAttribute('data-page') === name);
     });
+    if (isSet) {
+      lastSetPage = name;
+      renderSettings();
+      syncSetPanel();
+    }
     syncGroup();
     centerActiveTab();
 
@@ -2937,7 +2946,7 @@
       }
     }
     else if (name === 'calendar') renderCalendar();
-    else if (name === 'settings') renderSettings();
+    else if (isSet) { /* 设置分类页已在上面渲染 */ }
     else if (name.indexOf('docs-') === 0) renderDocsPage(name);
     else recalc();
   }
@@ -3109,6 +3118,18 @@
     document.querySelectorAll('#tabs .tab').forEach(function (b) {
       b.addEventListener('click', function () {
         if (b.classList.contains('tab-group')) {
+          var menu = b.getAttribute('data-menu');
+          if (menu === 'settings') {
+            var inSet = currentPage.indexOf('settings-') === 0;
+            if (inSet && window.innerWidth > 1080) {
+              setGroupOpen = !setGroupOpen;
+              syncGroup();
+            } else {
+              setGroupOpen = true;
+              switchPage(lastSetPage || 'settings-update');
+            }
+            return;
+          }
           var inDocs = currentPage.indexOf('docs-') === 0;
           if (inDocs && window.innerWidth > 1080) {
             groupOpen = !groupOpen;
@@ -3494,10 +3515,15 @@
   /* ================= v6：工作台 / 我的资料 / 日程 / 设置 ================= */
 
   var SKINS = [
-    { key: 'coral', name: '珊瑚暖光', desc: '默认·暖橘', dots: ['#f5745b', '#e2452b', '#fdece4'] },
+    { key: 'coral', name: '珊瑚暖光', desc: '默认 · 暖橘', dots: ['#f5745b', '#e2452b', '#fdece4'] },
     { key: 'jade', name: '青竹', desc: '低饱和绿', dots: ['#47a58c', '#2f7d68', '#e8f4ef'] },
     { key: 'ocean', name: '雾蓝', desc: '冷静蓝', dots: ['#4f88c2', '#33689e', '#e9f1f8'] },
-    { key: 'slate', name: '雅灰', desc: '中性灰', dots: ['#8f8179', '#6a5f57', '#f1ece8'] }
+    { key: 'slate', name: '雅灰', desc: '中性灰', dots: ['#8f8179', '#6a5f57', '#f1ece8'] },
+    { key: 'rose', name: '玫瑰豆沙', desc: '柔和粉', dots: ['#d0768a', '#b34b63', '#fbecef'] },
+    { key: 'violet', name: '暮霭紫', desc: '雾感紫', dots: ['#8e7dcc', '#6b5aa9', '#f1eefb'] },
+    { key: 'honey', name: '蜜糖金', desc: '暖金', dots: ['#d8a84e', '#b8862f', '#fdf5e2'] },
+    { key: 'indigo', name: '靛夜蓝', desc: '深靛蓝', dots: ['#6577c6', '#3f509e', '#eceffb'] },
+    { key: 'mint', name: '薄荷青', desc: '清透青', dots: ['#55b0aa', '#2e8a85', '#e7f6f4'] }
   ];
 
   var MENU_META = [
@@ -3528,6 +3554,8 @@
 
   var groupOpen = false;
   var lastDocPage = 'docs-save';
+  var setGroupOpen = false;
+  var lastSetPage = 'settings-update';
   var docEditing = { docs: '', testDocs: '', envs: '' };
   var docQuery = '';
   var calCursor = (function () { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
@@ -3545,7 +3573,9 @@
   }
 
   function pageMenu(name) {
-    return name.indexOf('docs-') === 0 ? 'docs' : name;
+    if (name.indexOf('docs-') === 0) return 'docs';
+    if (name.indexOf('settings-') === 0) return 'settings';
+    return name;
   }
 
   function copyText(t) {
@@ -3586,18 +3616,30 @@
   }
 
   function syncGroup() {
-    var group = document.querySelector('.tab-group');
+    var docsGroup = document.querySelector('#tabs .tab-group[data-menu="docs"]');
     var sub = $('subDocs');
-    if (!group || !sub) return;
-    var inDocs = currentPage.indexOf('docs-') === 0;
-    var canDocs = permOn('menus', 'docs');
-    var open = canDocs && (inDocs || groupOpen);
-    group.classList.toggle('active-parent', inDocs && canDocs);
-    group.classList.toggle('open', open);
-    group.setAttribute('aria-expanded', open ? 'true' : 'false');
-    sub.hidden = !open;
-    document.querySelectorAll('.sub-tab').forEach(function (b) {
-      b.classList.toggle('on', b.getAttribute('data-page') === currentPage);
+    if (docsGroup && sub) {
+      var inDocs = currentPage.indexOf('docs-') === 0;
+      var canDocs = permOn('menus', 'docs');
+      var open = canDocs && (inDocs || groupOpen);
+      docsGroup.classList.toggle('active-parent', inDocs && canDocs);
+      docsGroup.classList.toggle('open', open);
+      docsGroup.setAttribute('aria-expanded', open ? 'true' : 'false');
+      sub.hidden = !open;
+    }
+    var setGroup = document.querySelector('#tabs .tab-group[data-menu="settings"]');
+    var subSet = $('subSettings');
+    if (setGroup && subSet) {
+      var inSet = currentPage.indexOf('settings-') === 0;
+      var setOpen = inSet || setGroupOpen;
+      setGroup.classList.toggle('active-parent', inSet);
+      setGroup.classList.toggle('open', setOpen);
+      setGroup.setAttribute('aria-expanded', setOpen ? 'true' : 'false');
+      subSet.hidden = !setOpen;
+    }
+    document.querySelectorAll('.sub-tab,.set-tab').forEach(function (b) {
+      var pg = b.getAttribute('data-page');
+      if (pg) b.classList.toggle('on', pg === currentPage);
     });
   }
 
@@ -3615,8 +3657,18 @@
     var box = $('skinGrid');
     if (!box) return;
     box.innerHTML = SKINS.map(function (s) {
-      return '<button class="skin-card' + (state.skin === s.key ? ' on' : '') + '" type="button" data-skin-key="' + s.key + '">' +
-        '<span class="skin-dots">' + s.dots.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span>' +
+      var a = s.dots[0], b = s.dots[1], p = s.dots[2];
+      return '<button class="skin-card' + (state.skin === s.key ? ' on' : '') + '" type="button" data-skin-key="' + s.key + '"' +
+        ' style="--sk-a:' + a + ';--sk-b:' + b + ';--sk-p:' + p + '" aria-pressed="' + (state.skin === s.key ? 'true' : 'false') + '">' +
+        '<span class="skin-prev">' +
+          '<span class="skin-prev-side"><i></i><i></i><i></i></span>' +
+          '<span class="skin-prev-main">' +
+            '<span class="skin-prev-bar"></span>' +
+            '<span class="skin-prev-row"><em></em><em></em></span>' +
+            '<span class="skin-prev-pill"></span>' +
+          '</span>' +
+          '<span class="skin-check">✓</span>' +
+        '</span>' +
         '<span class="skin-txt"><b>' + s.name + '</b><em>' + s.desc + '</em></span>' +
         '</button>';
     }).join('');
@@ -4154,25 +4206,28 @@
     var latest = chk.latest || null;
     var assets = (latest && latest.assets) || {};
     var desk = updDesk();
-    var relPage = (d.repo && d.repo.releasesUrl) || 'https://github.com/misilijianchang/personal-ledger/releases';
 
     $('updNow').textContent = 'v' + d.current.version;
     $('updBuild').textContent = '构建 ' + (d.current.build || '—');
     $('updChannel').textContent = updChannelLabel();
-    $('updReleases').href = relPage;
 
     var dl = $('updDownload');
     var installBtn = $('updInstallBtn');
     installBtn.hidden = true;
     installBtn.classList.remove('disabled');
     installBtn.removeAttribute('aria-disabled');
+    dl.hidden = true;
+    dl.href = '#';
 
     var when = chk.checkedAt ? '检查于 ' + hhmm(new Date(chk.checkedAt)) : '';
     var asset = desk && desk.portable ? (assets.portable || assets.win) : assets.win;
 
     if (chk.state === 'ok' && chk.hasUpdate && latest) {
-      dl.href = (asset && asset.url) ? asset.url : (latest.htmlUrl || relPage);
-      dl.textContent = '下载最新版 v' + latest.version;
+      if (asset && asset.url) {
+        dl.hidden = false;
+        dl.href = asset.url;
+        dl.textContent = '下载最新版 v' + latest.version;
+      }
       var pub = latest.publishedAt ? ' · 发布于 ' + String(latest.publishedAt).slice(0, 10) : '';
       if (desk && desk.portable) {
         setUpdateState('warn', '发现新版本 v' + latest.version + '（当前 v' + d.current.version + '）。便携版不支持应用内安装，请点击「下载最新版」下载后手动替换。', when);
@@ -4182,17 +4237,13 @@
         installBtn.href = '#';
         installBtn.textContent = '下载并安装 v' + latest.version;
       } else {
-        setUpdateState('new', '发现新版本 v' + latest.version + '（当前 v' + d.current.version + '）' + pub + '，请打开发布页下载。', when);
+        setUpdateState('new', '发现新版本 v' + latest.version + '（当前 v' + d.current.version + '）' + pub + '，请点击「下载最新版」下载。', when);
       }
     } else if (chk.state === 'ok') {
-      dl.href = (latest && latest.htmlUrl) || relPage;
-      dl.textContent = latest ? '查看发布页' : '下载最新版';
       setUpdateState('ok', '已是最新版本（GitHub 最新 v' + (latest ? latest.version : d.current.version) + '）', when);
     } else {
-      dl.href = relPage;
-      dl.textContent = '下载最新版';
       if (chk.state === 'private') {
-        setUpdateState('warn', chk.message || 'GitHub 仓库为私有，请打开发布页查看最新版本。', when);
+        setUpdateState('warn', chk.message || 'GitHub 仓库为私有，应用内无法匿名检查更新。', when);
       } else if (chk.state === 'offline') {
         setUpdateState('warn', chk.message || '无法连接 GitHub，请稍后再试。', when);
       } else {
@@ -4228,7 +4279,7 @@
           return;
         }
         if (chk.state === 'ok') toast(chk.hasUpdate ? '发现新版本 v' + chk.latest.version : '已是最新版本');
-        else if (chk.state === 'private') toast('仓库为私有，请通过发布页查看更新');
+        else if (chk.state === 'private') toast('仓库为私有，应用内无法匿名检查更新');
         else toast('暂未获取到 GitHub 最新版本', true);
       }
     }).catch(function (err) {
@@ -4251,7 +4302,7 @@
     if (!desk || !d || !d.check || !d.check.latest || upd.downloading) return;
     var latest = d.check.latest;
     var asset = latest.assets && latest.assets.win;
-    if (!asset || !asset.url) { toast('该版本没有 Windows 安装包，请到发布页下载', true); return; }
+    if (!asset || !asset.url) { toast('该版本没有 Windows 安装包，请稍后再试', true); return; }
 
     upd.downloading = true;
     var btn = $('updInstallBtn');
@@ -4311,6 +4362,20 @@
 
   /* ---------- 设置 ---------- */
 
+  /* 只显示当前设置分类面板，并同步二级菜单高亮 */
+  function syncSetPanel() {
+    var active = currentPage.indexOf('settings-') === 0 ? currentPage : (lastSetPage || 'settings-update');
+    if (active === 'settings-users' && !(auth.authed && auth.role === 'admin')) active = 'settings-update';
+    lastSetPage = active;
+    document.querySelectorAll('#page-settings .set-panel').forEach(function (p) {
+      p.hidden = p.id !== 'set-' + active.slice('settings-'.length);
+    });
+    document.querySelectorAll('.set-tab,.sub-tab').forEach(function (b) {
+      var pg = b.getAttribute('data-page');
+      if (pg && pg.indexOf('settings-') === 0) b.classList.toggle('on', pg === active);
+    });
+  }
+
   function renderSettings() {
     renderSkinGrid();
     var auto = bkAutoOn();
@@ -4324,6 +4389,7 @@
     var ch = $('updChannel');
     if (ch) ch.textContent = updChannelLabel();
     if (auth.authed && !upd.loaded && !upd.loading) loadUpdate(false);
+    syncSetPanel();
   }
 
   function renderPermLists() {
@@ -4348,15 +4414,27 @@
     var el = $('setWho');
     if (!el) return;
     el.textContent = (auth.role === 'admin' ? '管理员' : '普通用户') + ' · ' + (auth.username || '—');
+    var ava = $('setWhoAva');
+    if (ava) ava.textContent = (String(auth.username || '账').trim().charAt(0) || '账').toUpperCase();
   }
 
   function renderUserAdmin(force) {
     var card = $('userAdminCard');
     if (!card) return;
     var isAdmin = auth.authed && auth.role === 'admin';
-    card.hidden = !isAdmin;
+    var t1 = $('subSettingsUsers'), t2 = $('setTabUsers');
+    if (t1) t1.hidden = !isAdmin;
+    if (t2) t2.hidden = !isAdmin;
     renderWho();
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      if (currentPage === 'settings-users') {
+        currentPage = 'settings-update';
+        lastSetPage = 'settings-update';
+        syncSetPanel();
+        syncGroup();
+      }
+      return;
+    }
     if (!force && userCache.length) paintUsers({ users: userCache, me: { id: -1 } });
     api('/users').then(function (d) {
       userCache = d.users || [];
@@ -4525,10 +4603,11 @@
   /* ---------- 绑定 ---------- */
 
   function bindV6() {
-    document.querySelectorAll('.sub-tab,.doc-tab').forEach(function (b) {
+    document.querySelectorAll('.sub-tab,.doc-tab,.set-tab').forEach(function (b) {
       b.addEventListener('click', function () {
         var p = b.getAttribute('data-page');
         if (p.indexOf('docs-') === 0) groupOpen = true;
+        if (p.indexOf('settings-') === 0) setGroupOpen = true;
         switchPage(p);
       });
     });

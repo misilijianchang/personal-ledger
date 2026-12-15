@@ -62,10 +62,15 @@ function nextVersion(current, level) {
 function syncLoginBadge(version) {
   if (!fs.existsSync(HTML)) return false;
   const text = fs.readFileSync(HTML, 'utf8');
-  const next = text.replace(
-    /(<span class="login-ver-tag" id="loginVer">)v?[^<]*(<\/span>)/,
-    '$1v' + version + '$2'
-  );
+  const next = text
+    .replace(
+      /(<span class="login-ver-tag" id="loginVer">)v?[^<]*(<\/span>)/,
+      '$1v' + version + '$2'
+    )
+    .replace(
+      /(<span class="upd-badge" id="updNow">)v?[^<]*(<\/span>)/,
+      '$1v' + version + '$2'
+    );
   if (next === text) return false;
   fs.writeFileSync(HTML, next, 'utf8');
   return true;
