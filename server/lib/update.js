@@ -106,17 +106,23 @@ function ghRequest(apiPath, token) {
 
 function pickAssets(assets) {
   const list = Array.isArray(assets) ? assets : [];
+  const gh = config.github;
+  // 浏览器的直链走 github.com，在部分网络会超时；API 资产地址走 api.github.com
+  //（Accept: application/octet-stream），会 302 到 release-assets.githubusercontent.com，桌面端可作备用下载通道
+  function pack(a, name) {
+    const id = Number(a.id) || 0;
+    return {
+      name: name,
+      size: Number(a.size) || 0,
+      url: safeUrl(a.browser_download_url),
+      apiUrl: id ? 'https://api.github.com/repos/' + gh.owner + '/' + gh.repo + '/releases/assets/' + id : ''
+    };
+  }
   function find(re) {
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       const name = String(a.name || '');
-      if (re.test(name)) {
-        return {
-          name: name,
-          size: Number(a.size) || 0,
-          url: safeUrl(a.browser_download_url)
-        };
-      }
+      if (re.test(name)) return pack(a, name);
     }
     return null;
   }
@@ -126,11 +132,7 @@ function pickAssets(assets) {
       const name = String(a.name || '');
       if (!/\.exe$/i.test(name)) continue;
       if (/(便携|portable)/i.test(name) !== portable) continue;
-      return {
-        name: name,
-        size: Number(a.size) || 0,
-        url: safeUrl(a.browser_download_url)
-      };
+      return pack(a, name);
     }
     return null;
   }

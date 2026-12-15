@@ -276,7 +276,24 @@ function stopServer() {
 /* ------------------------------------------------------------ 应用内更新 */
 
 const UPDATE_ALLOWED_HOST = /(^|\.)github\.com$|(^|\.)githubusercontent\.com$/i;
+// 直连 github.com 在部分网络（尤其国内）会 ETIMEDOUT：除直连外还会走
+// ① GitHub API 资产通道（api.github.com → release-assets.githubusercontent.com）
+// ② 以下第三方加速镜像（只接原下载地址、不带任何令牌），逐条回退直到成功。
+// 注意：只收录实测会真实回传安装包（MZ 头）的镜像；gh-proxy.net / gitproxy.click 等会跳到广告站，切勿加入。
+const UPDATE_MIRRORS = [
+  'https://gh-proxy.org/',
+  'https://gh-proxy.com/',
+  'https://ghfile.geekertao.top/'
+];
+const UPDATE_MIRROR_HOST = /(^|\.)(gh-proxy\.org|gh-proxy\.com|geekertao\.top)$/i;
+const UPDATE_API_ASSET = /^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/releases\/assets\/\d+$/i;
+const UPDATE_CONNECT_TIMEOUT = 8000;   // 建连 + 等响应头的上限，避免死等 30 秒
+const UPDATE_IDLE_TIMEOUT = 45000;     // 开始传输后允许的最长停顿
 let lastDownload = null;
+
+function isAllowedUpdateHost(host) {
+  return UPDATE_ALLOWED_HOST.test(host) || UPDATE_MIRROR_HOST.test(host);
+}
 
 function sendUpdateStatus(data) {
   try {
@@ -315,20 +332,24 @@ function downloadToFile(url, dest, depth, onProgress) {
   return new Promise(function (resolve, reject) {
     let u;
     try { u = new URL(url); } catch (e) { return reject(new Error('下载地址格式不正确')); }
-    if (u.protocol !== 'https:' || !UPDATE_ALLOWED_HOST.test(u.hostname)) {
+    if (u.protocol !== 'https:' || !isAllowedUpdateHost(u.hostname)) {
       return reject(new Error('仅允许从 GitHub 下载更新'));
     }
+    const apiHost = /(^|\.)api\.github\.com$/i.test(u.hostname);
     const headers = { 'User-Agent': 'personal-ledger-desktop' };
-    // 令牌只发给 github.com；跳转后的对象存储使用签名地址，不带 Authorization
+    // 令牌只发给 github.com / api.github.com；镜像与跳转后的对象存储使用签名地址，都不带 Authorization
     if (GITHUB_TOKEN && /(^|\.)github\.com$/i.test(u.hostname)) {
       headers.Authorization = 'Bearer ' + GITHUB_TOKEN;
     }
+    // API 资产地址必须显式要二进制流，否则 GitHub 返回的是资产 JSON 元数据
+    if (apiHost) headers.Accept = 'application/octet-stream';
+    let phase = 'connect';
     const req = https.get({
       hostname: u.hostname,
       port: 443,
       path: u.pathname + u.search,
       headers: headers,
-      timeout: 30000
+      timeout: UPDATE_CONNECT_TIMEOUT
     }, function (res) {
       const code = res.statusCode || 0;
       if ([301, 302, 303, 307, 308].indexOf(code) >= 0) {
@@ -343,12 +364,21 @@ function downloadToFile(url, dest, depth, onProgress) {
       }
       if (code === 401 || code === 403 || code === 404) {
         res.resume();
-        return reject(new Error('下载被拒绝（HTTP ' + code + '），可能是仓库为私有且未配置有效令牌'));
+        const err = new Error('下载被拒绝（HTTP ' + code + '），可能是仓库为私有且未配置有效令牌');
+        // 直连 GitHub 明确 404：资源确实不存在，换线路也没用；API/镜像的 404 仍继续尝试后续线路
+        err.permanent = code === 404 && depth === 0 && u.hostname.toLowerCase() === 'github.com';
+        return reject(err);
       }
       if (code !== 200) {
         res.resume();
         return reject(new Error('下载失败（HTTP ' + code + '）'));
       }
+      if (apiHost && /json/i.test(String(res.headers['content-type'] || ''))) {
+        res.resume();
+        return reject(new Error('GitHub API 未返回安装包（可能需要有效令牌或已触发限流）'));
+      }
+      phase = 'transfer';
+      req.setTimeout(UPDATE_IDLE_TIMEOUT);
       const total = Number(res.headers['content-length'] || 0);
       let got = 0;
       let lastTick = 0;
@@ -372,9 +402,51 @@ function downloadToFile(url, dest, depth, onProgress) {
       });
       res.pipe(out);
     });
-    req.on('timeout', function () { req.destroy(new Error('下载超时，请检查网络后重试')); });
+    req.on('timeout', function () {
+      req.destroy(new Error(phase === 'connect'
+        ? '连接 GitHub 超时（' + Math.round(UPDATE_CONNECT_TIMEOUT / 1000) + ' 秒无响应）'
+        : '下载超时（传输停顿超过 ' + Math.round(UPDATE_IDLE_TIMEOUT / 1000) + ' 秒）'));
+    });
     req.on('error', function (err) { reject(err); });
   });
+}
+
+/** 直连 → API 资产通道 → 各加速镜像，依次尝试直到下载完成；返回首个成功的文件信息 */
+async function downloadWithFallback(url, dest, onProgress, apiUrl) {
+  const list = [{ url: url, label: 'GitHub 直连' }];
+  if (UPDATE_API_ASSET.test(String(apiUrl || ''))) {
+    list.push({ url: apiUrl, label: 'GitHub API 通道' });
+  }
+  UPDATE_MIRRORS.forEach(function (prefix, i) {
+    list.push({ url: prefix + url, label: '加速线路 ' + (i + 1) });
+  });
+
+  const failed = [];
+  let firstErr = null;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    try { if (fs.existsSync(dest)) fs.unlinkSync(dest); } catch (e) { /* 忽略 */ }
+    log('下载线路 ' + (i + 1) + '/' + list.length + '（' + c.label + '）');
+    try {
+      const r = await downloadToFile(c.url, dest, 0, onProgress);
+      if (i > 0) log('已通过' + c.label + '完成下载');
+      return r;
+    } catch (err) {
+      if (!firstErr) firstErr = err;
+      const msg = err.message || String(err);
+      failed.push(c.label + '：' + msg);
+      log('线路失败（' + c.label + '）：' + msg);
+      if (err.permanent) break;
+    }
+  }
+  try { if (fs.existsSync(dest)) fs.unlinkSync(dest); } catch (e) { /* 忽略 */ }
+  const firstMsg = firstErr ? (firstErr.message || String(firstErr)) : '未知错误';
+  const tried = failed.length;
+  const e = new Error(tried > 1
+    ? '直连与 ' + (tried - 1) + ' 条备用线路均下载失败（' + firstMsg + '）'
+    : firstMsg);
+  e.detail = failed.join('；');
+  throw e;
 }
 
 ipcMain.handle('update:download', async function (event, payload) {
@@ -396,11 +468,11 @@ ipcMain.handle('update:download', async function (event, payload) {
   sendUpdateStatus({ phase: 'download', got: 0, total: Number(p.size) || 0, name: name });
   let result;
   try {
-    result = await downloadToFile(url, dest, 0, function (got, total) {
+    result = await downloadWithFallback(url, dest, function (got, total) {
       sendUpdateStatus({ phase: 'download', got: got, total: total, name: name });
-    });
+    }, String(p.apiUrl || ''));
   } catch (err) {
-    log('下载更新包失败：' + (err.message || err));
+    log('下载更新包失败：' + (err.message || err) + (err.detail ? '（明细：' + err.detail + '）' : ''));
     sendUpdateStatus({ phase: 'error', message: err.message || '下载失败' });
     throw err;
   }

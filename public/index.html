@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.5.0"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.5.0">
+<script src="/assets/js/boot.js?v=1.5.1"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -82,7 +82,7 @@
       <b>说明：</b>密码经 scrypt 加盐后保存在服务端 MySQL，登录状态由 HttpOnly 会话 Cookie 校验；台账数据同样存放在数据库，换设备用同一地址登录即可。
     </div>
     <div class="login-ver">
-      <span class="login-ver-tag" id="loginVer">v1.5.0</span>
+      <span class="login-ver-tag" id="loginVer">v1.5.1</span>
       <span class="login-ver-sep" aria-hidden="true"></span>
       <span class="login-ver-build" id="loginVerBuild">构建 —</span>
     </div>
@@ -827,17 +827,18 @@
           </div>
           <div class="upd-hero">
             <div class="upd-ver">
-              <span class="upd-badge" id="updNow">v1.5.0</span>
+              <span class="upd-badge" id="updNow">v1.5.1</span>
               <span class="upd-build" id="updBuild">构建 —</span>
             </div>
             <div class="upd-state" id="updState" data-state="idle">正在读取版本信息…</div>
             <div class="upd-acts">
               <button class="btn primary" type="button" id="updCheck">检查更新</button>
               <a class="btn primary upd-install" id="updInstallBtn" hidden href="#">下载并安装</a>
-              <a class="btn ghost" id="updDownload" hidden href="#">下载最新版</a>
+              <a class="btn ghost" id="updDownload" hidden target="_blank" rel="noopener" href="#">下载最新版</a>
             </div>
             <div class="upd-progress" id="updProgress" hidden><i id="updBar"></i></div>
-            <p class="set-note upd-tip" id="updTip">Windows 安装版点击「检查更新」，发现新版本会自动下载、停止服务并静默安装，随后重启为新版；便携版与网页版可点「下载最新版」手动更新。</p>
+            <p class="set-note upd-tip" id="updTip">Windows 安装版点击「检查更新」，发现新版本会自动下载、停止服务并静默安装，随后重启为新版；直连超时会自动切换加速线路。便携版与网页版可点「下载最新版」手动更新。</p>
+            <p class="set-note upd-links" id="updLinks" hidden></p>
           </div>
         </div>
         <div class="upd-notes" id="updNotes"></div>
@@ -1125,6 +1126,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.5.0"></script>
+<script src="/assets/js/app.js?v=1.5.1"></script>
 </body>
 </html>

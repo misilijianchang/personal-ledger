@@ -4167,6 +4167,14 @@
 
   var upd = { loaded: false, loading: false, info: null, downloading: false, offStatus: null };
 
+  /* GitHub 加速镜像（只作手动下载备用；桌面自动更新里主进程会按同样思路自动回退：
+     直连 → GitHub API 资产通道 → 下列镜像，只收录真实回传安装包的线路） */
+  var UPD_MIRRORS = [
+    'https://gh-proxy.org/',
+    'https://gh-proxy.com/',
+    'https://ghfile.geekertao.top/'
+  ];
+
   function updDesk() {
     return window.ledgerDesktop && window.ledgerDesktop.isDesktop ? window.ledgerDesktop : null;
   }
@@ -4284,6 +4292,19 @@
       }
     }
 
+    var links = $('updLinks');
+    if (links) {
+      if (chk.state === 'ok' && chk.hasUpdate && latest && asset && asset.url) {
+        links.innerHTML = '<span>下载慢或超时？试备用线路：</span>' + UPD_MIRRORS.map(function (p, i) {
+          return '<a href="' + esc(p + asset.url) + '" target="_blank" rel="noopener">线路 ' + (i + 1) + '</a>';
+        }).join('');
+        links.hidden = false;
+      } else {
+        links.innerHTML = '';
+        links.hidden = true;
+      }
+    }
+
     renderUpdateNotes(d);
   }
 
@@ -4364,7 +4385,7 @@
     }
 
     setUpdateState('checking', '正在连接 GitHub 下载 v' + latest.version + ' 安装包…');
-    desk.downloadUpdate({ url: asset.url, name: asset.name, size: asset.size, version: latest.version }).then(function (r) {
+    desk.downloadUpdate({ url: asset.url, apiUrl: asset.apiUrl, name: asset.name, size: asset.size, version: latest.version }).then(function (r) {
       bar.style.width = '100%';
       btn.textContent = '下载完成，正在安装…';
       setUpdateState('checking', '下载完成' + (r && r.size ? '（' + (r.size / 1048576).toFixed(1) + ' MB）' : '') +
@@ -4378,7 +4399,7 @@
       btn.removeAttribute('aria-disabled');
       btn.textContent = '重新下载并安装 v' + latest.version;
       barWrap.hidden = true;
-      setUpdateState('error', '自动更新未完成：' + cleanIpcErr(err) + '。可点击「下载最新版」手动安装。');
+      setUpdateState('error', '自动更新未完成：' + cleanIpcErr(err) + '。可点击「下载最新版」或下方备用线路手动安装。');
       toast('自动更新失败，可手动下载安装', true);
     });
   }

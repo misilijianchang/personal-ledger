@@ -1481,6 +1481,10 @@
   .upd-acts a.btn[hidden]{display:none}
   .upd-acts .btn[disabled]{opacity:.6;pointer-events:none}
   .upd-tip{margin-top:0}
+  .upd-links{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:4px}
+  .upd-links[hidden]{display:none}
+  .upd-links a{color:var(--brand);text-decoration:none;font-weight:600;border-bottom:1px dashed currentColor}
+  .upd-links a:hover{opacity:.78}
   .upd-progress{height:7px;border-radius:999px;background:#f3e7df;overflow:hidden}
   .upd-progress[hidden]{display:none}
   .upd-progress i{display:block;height:100%;width:0;border-radius:999px;
