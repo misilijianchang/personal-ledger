@@ -1092,6 +1092,215 @@
       $('loanNote').textContent = '共 ' + total + ' 条还款记录（' + parts.join(' · ') + '）· 状态按今天（' + todayISO() +
         '）实时推算：还款日已过记为已还，卡片自动顺延到下一期；剩余本金余额取最后一次已还期的本金余额，含息余额 = 剩余本金 + 剩余各期应还利息';
     }
+    renderLoanForecast();
+  }
+
+  /* ---------------- 我的贷款 · 提前还款预测（只读试算，不写回任何数据） ---------------- */
+
+  function fcRemaining(records, type) {
+    return (records || []).filter(function (r) { return r.type === type; })
+      .slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; })
+      .filter(function (r) {
+        var st = effStatus(r);
+        return st !== 'paid' && st !== 'settled';
+      });
+  }
+
+  // 判断剩余计划像等额本息还是等额本金：看哪种口径在剩余期次里更稳定
+  function fcMethod(list) {
+    if (list.length < 2) return 'equal_payment';
+    var p0 = list[0].principal, p1 = list[list.length - 1].principal;
+    var t0 = list[0].total, t1 = list[list.length - 1].total;
+    var pv = Math.abs(p1 - p0) / Math.max(p0, 1);
+    var tv = Math.abs(t1 - t0) / Math.max(t0, 1);
+    return pv < tv ? 'equal_principal' : 'equal_payment';
+  }
+
+  // 由还款计划反推月利率：当期利息 / 期初余额（余额 = 期末余额 + 当期本金）
+  function fcMonthlyRate(list) {
+    var arr = [];
+    for (var q = 0; q < list.length && q < 6; q++) {
+      var r = list[q];
+      var before = r.balance + r.principal;
+      if (before > 0 && r.interest > 0) arr.push(r.interest / before);
+    }
+    if (!arr.length) return 0;
+    arr.sort(function (a, b) { return a - b; });
+    return arr[Math.floor(arr.length / 2)];
+  }
+
+  // 逐期摊还：等额本息按固定月供 pay 扣息；等额本金按固定本金 pay 扣
+  function fcAmortize(bal, i, method, pay, limit) {
+    var interest = 0, m = 0;
+    var cap = limit || 1200;
+    while (bal > 0.005 && m < cap) {
+      m++;
+      var int = bal * i;
+      var p = method === 'equal_payment' ? pay - int : pay;
+      if (p <= 0 || p > bal) p = bal;
+      interest += int;
+      bal -= p;
+    }
+    return { months: m, interest: interest };
+  }
+
+  function forecastPrepay(type, afterN, amount, mode) {
+    var rem = fcRemaining(state.loanRecords, type);
+    if (!rem.length) return null;
+    var k = Math.min(Math.max(1, Math.round(afterN)), rem.length);
+    var prep = Math.max(0, Number(amount) || 0);
+
+    var baseInterest = 0;
+    rem.forEach(function (r) { baseInterest += r.interest; });
+    var paidInterest = 0;
+    for (var j = 0; j < k; j++) paidInterest += rem[j].interest;
+
+    var balAtPrepay = rem[k - 1].balance;
+    var after = rem.slice(k);
+    var nextTotal = rem[k - 1].total;
+    var baseEnd = rem[rem.length - 1].date;
+
+    // 金额达到或超过当时剩余本金 → 直接结清
+    if (prep >= balAtPrepay - 0.005) {
+      return {
+        loan: type, k: k, prepDate: rem[k - 1].date, balance: balAtPrepay,
+        prep: Math.min(prep, balAtPrepay), cleared: true,
+        baseInterest: baseInterest, newInterest: paidInterest,
+        saved: baseInterest - paidInterest,
+        baseMonths: rem.length, newMonths: k, savedMonths: after.length,
+        baseNext: nextTotal, newNext: 0,
+        baseEnd: baseEnd, newEnd: rem[k - 1].date,
+        method: after.length ? fcMethod(after) : 'equal_payment', rate: 0
+      };
+    }
+    if (!after.length) return null;
+
+    var i = fcMonthlyRate(after);
+    var method = fcMethod(after);
+    var bal = balAtPrepay - prep;
+    var n = after.length;
+    var sim, newNext;
+
+    if (method === 'equal_payment') {
+      var M = after[0].total;
+      if (mode === 'reduce') {
+        M = i > 0 ? bal * i * Math.pow(1 + i, n) / (Math.pow(1 + i, n) - 1) : bal / n;
+        sim = fcAmortize(bal, i, 'equal_payment', M, n);
+      } else {
+        sim = fcAmortize(bal, i, 'equal_payment', M, 1200);
+      }
+      newNext = M;
+    } else {
+      var p = after[0].principal;
+      if (mode === 'reduce') {
+        p = bal / n;
+        sim = fcAmortize(bal, i, 'equal_principal', p, n);
+      } else {
+        sim = fcAmortize(bal, i, 'equal_principal', p, 1200);
+      }
+      newNext = bal * i + p;
+    }
+
+    var newInterest = paidInterest + sim.interest;
+    return {
+      loan: type, k: k, prepDate: rem[k - 1].date, balance: balAtPrepay,
+      prep: prep, cleared: false,
+      baseInterest: baseInterest, newInterest: newInterest,
+      saved: baseInterest - newInterest,
+      baseMonths: rem.length, newMonths: k + sim.months, savedMonths: rem.length - k - sim.months,
+      baseNext: nextTotal, newNext: newNext,
+      baseEnd: baseEnd, newEnd: fmtDate(addMonths(rem[k - 1].date, sim.months)),
+      method: method, rate: i * 12 * 100
+    };
+  }
+
+  function fmtMonths(m) {
+    m = Math.max(0, Math.round(m));
+    var y = Math.floor(m / 12), r = m % 12;
+    if (y && r) return y + ' 年 ' + r + ' 个月';
+    if (y) return y + ' 年';
+    return r + ' 个月';
+  }
+
+  // 只读渲染：不调用 persist()，不修改 state.loanRecords / state.cash
+  function renderLoanForecast() {
+    var card = $('loanFcCard');
+    if (!card) return;
+    var recs = state.loanRecords || [];
+    var types = [];
+    ['gjj', 'sy'].forEach(function (t) {
+      if (fcRemaining(recs, t).length) types.push(t);
+    });
+    if (!types.length) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+
+    var sel = $('fcLoan');
+    var prev = sel.value;
+    sel.innerHTML = types.map(function (t) {
+      return '<option value="' + t + '">' + LOAN_NAME[t] + '</option>';
+    }).join('');
+    if (types.indexOf(prev) >= 0) sel.value = prev;
+    else sel.value = types.indexOf('sy') >= 0 ? 'sy' : types[0];
+
+    var type = sel.value;
+    var afterN = Math.round(Number($('fcPeriod').value) || 1);
+    var amount = Number($('fcAmount').value) || 0;
+    var mode = $('fcMode').value === 'reduce' ? 'reduce' : 'shorten';
+    var r = forecastPrepay(type, afterN, amount, mode);
+    var box = $('fcResult');
+    if (!r) { box.innerHTML = ''; return; }
+
+    var isGjj = type === 'gjj';
+    var endLine = r.cleared
+      ? '第 ' + r.k + ' 期（' + r.prepDate + '）直接结清'
+      : (r.savedMonths > 0
+        ? '提前 ' + fmtMonths(r.savedMonths) + '结清'
+        : '期限不变');
+    var endSub = r.cleared
+      ? '原计划要到 ' + r.baseEnd + ' 才还完'
+      : '原 ' + r.baseEnd + ' → 新 ' + r.newEnd + '（剩 ' + r.baseMonths + ' 期 → ' + r.newMonths + ' 期）';
+    var monthlyLine, monthlySub;
+    if (r.cleared) {
+      monthlyLine = '0 元';
+      monthlySub = '结清后不再有月供（原月供 ' + money(r.baseNext, 0) + ' 元）';
+    } else if (mode === 'shorten') {
+      monthlyLine = money(r.baseNext, 0) + ' 元';
+      monthlySub = '月供不变（现应还 ' + money(r.baseNext, 0) + ' 元）';
+    } else {
+      monthlyLine = money(r.newNext, 0) + ' 元';
+      monthlySub = '原月供 ' + money(r.baseNext, 0) + ' 元，每月少还 ' +
+        money(Math.max(0, r.baseNext - r.newNext), 0) + ' 元';
+    }
+    var rateSub = r.method === 'equal_principal' ? '等额本金' : '等额本息';
+    if (r.rate > 0) rateSub += ' · 反推年化约 ' + r.rate.toFixed(2) + '%';
+
+    box.innerHTML =
+      '<div class="fc-cell hl">' +
+        '<span>可节省利息</span>' +
+        '<b>' + (r.saved > 0.5 ? money(r.saved, 0) + ' 元' : '—') + '</b>' +
+        '<em>剩余利息 ' + money(r.baseInterest, 0) + ' 元 → ' + money(r.newInterest, 0) + ' 元</em>' +
+      '</div>' +
+      '<div class="fc-cell">' +
+        '<span>结清时间</span>' +
+        '<b>' + endLine + '</b>' +
+        '<em>' + endSub + '</em>' +
+      '</div>' +
+      '<div class="fc-cell">' +
+        '<span>' + (mode === 'reduce' && !r.cleared ? '新月供（首期）' : '月供') + '</span>' +
+        '<b>' + monthlyLine + '</b>' +
+        '<em>' + monthlySub + '</em>' +
+      '</div>' +
+      '<p class="fc-concl">' +
+        '<b>' + LOAN_NAME[type] + '</b>：在未来第 ' + r.k + ' 期还款后（' + r.prepDate + '）提前还 <b>' +
+        money(r.prep, 0) + ' 元</b>' + (r.cleared ? '，正好结清该笔贷款' : '') +
+        '，当时剩余本金 ' + money(r.balance, 0) + ' 元 → ' + money(Math.max(0, r.balance - r.prep), 0) + ' 元；' +
+        '按当前计划剩余利息 ' + money(r.baseInterest, 0) + ' 元，预测后将付 ' + money(r.newInterest, 0) + ' 元，' +
+        '少付 <b>' + money(Math.max(0, r.saved), 0) + ' 元</b>。' +
+        '<span class="fc-src">（' + rateSub + '；以上为推算值，实际以银行测算为准）</span>' +
+      '</p>';
   }
 
   function recordsFromCalc() {
@@ -1426,7 +1635,8 @@
       auth.authed = true;
       auth.username = d.username || name;
       auth.role = (d.user && d.user.role) || (setup ? 'admin' : 'member');
-      cashUnlocked = true;
+      // 登录后工资 / 年终奖仍默认隐藏，需点「解锁金额」验证密码后才显示
+      cashUnlocked = false;
       hideDbDown();
       return loadRemoteState().then(function () {
         hideLogin();
@@ -1604,11 +1814,12 @@
 
   function updateFillTip() {
     var d = state.cash.defaults;
-    var bonus = Math.abs(Number(d.bonus) || 0);
     var car = Math.abs(Number(d.carIns) || 0);
+    var bonusPart = cashUnlocked
+      ? '年终奖按 ' + money(Math.abs(Number(d.bonus) || 0), 0) + ' 元/月（≈' + money(Math.abs(Number(d.bonus) || 0) * 12, 0) + ' 元/年）'
+      : '年终奖金额已隐藏（解锁后显示）';
     $('cashFillTip').textContent =
-      '共 ' + CASH_COLS.length + ' 个字段：年终奖按 ' + money(bonus, 0) + ' 元/月（≈' + money(bonus * 12, 0) +
-      ' 元/年）、车险按 ' + money(car, 0) + ' 元/月（≈' + money(car * 12, 0) +
+      '共 ' + CASH_COLS.length + ' 个字段：' + bonusPart + '、车险按 ' + money(car, 0) + ' 元/月（≈' + money(car * 12, 0) +
       ' 元/年）折算。支出项填正数即可，台账会自动记为负值；「还房贷」勾选同步后按还款计划自动带出。';
   }
 
@@ -2795,6 +3006,16 @@
       $(id).addEventListener('keydown', function (e) {
         if (e.key === 'Enter') $('btnConfirmPrepay').click();
       });
+    });
+
+    // 我的贷款 · 提前还款预测（只读试算，不落库、不改数据）
+    ['fcAmount', 'fcPeriod'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('input', renderLoanForecast);
+    });
+    ['fcLoan', 'fcMode'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('change', renderLoanForecast);
     });
 
     $('prepayList').addEventListener('click', function (e) {

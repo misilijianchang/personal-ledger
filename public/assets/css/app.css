@@ -1573,6 +1573,31 @@
     .user-form input,.user-form select{padding:10px 12px}
   }
 
+  /* 我的贷款 · 提前还款预测（只读试算） */
+  .fc-tag{font-size:11.5px;color:var(--brand);background:var(--brand-soft);border:1px solid #f7d9cf;padding:2px 9px;border-radius:999px;white-space:nowrap}
+  .fc-form{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+  .fc-form > *{min-width:0}
+  .fc-form .field{margin-bottom:0}
+  .fc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .fc-cell{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+  .fc-cell span{font-size:11.5px;color:var(--muted)}
+  .fc-cell b{font-size:19px;letter-spacing:-.01em;color:var(--ink);line-height:1.35}
+  .fc-cell em{font-style:normal;font-size:11.5px;color:var(--muted);line-height:1.55}
+  .fc-cell.hl{background:linear-gradient(160deg,#fdeee9,#fbf6f1);border-color:#f6d3c6}
+  .fc-cell.hl b{color:var(--brand)}
+  .fc-grid .fc-concl{grid-column:1 / -1;margin:2px 0 0;font-size:12.5px;color:var(--ink-2);line-height:1.75}
+  .fc-concl b{color:var(--brand)}
+  .fc-src{color:var(--muted)}
+  @media (max-width:900px){
+    .fc-form{grid-template-columns:1fr 1fr}
+    .fc-grid{grid-template-columns:1fr 1fr}
+    .fc-cell.hl{grid-column:1 / -1}
+  }
+  @media (max-width:520px){
+    .fc-form{grid-template-columns:1fr}
+    .fc-cell b{font-size:17px}
+  }
+
   /* 已从主屏启动（独立窗口） */
   @media (display-mode:standalone){
     body{overscroll-behavior:none}

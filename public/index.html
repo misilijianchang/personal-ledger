@@ -367,6 +367,36 @@
 
     <div class="loan-cards" id="loanCards"></div>
 
+    <section class="card" id="loanFcCard" hidden>
+      <div class="card-head">
+        <h2>提前还款预测</h2>
+        <span class="fc-tag">仅预测 · 不改动现有还款数据</span>
+      </div>
+      <div class="fc-form">
+        <div class="field">
+          <label for="fcLoan">针对贷款</label>
+          <select id="fcLoan"></select>
+        </div>
+        <div class="field">
+          <label for="fcAmount">提前还款金额（元）</label>
+          <input id="fcAmount" type="number" min="0" step="10000" inputmode="decimal" value="200000">
+        </div>
+        <div class="field">
+          <label for="fcPeriod">未来第几期之后还</label>
+          <input id="fcPeriod" type="number" min="1" step="1" inputmode="numeric" value="1">
+        </div>
+        <div class="field">
+          <label for="fcMode">还款方式</label>
+          <select id="fcMode">
+            <option value="shorten">月供不变，缩短期限</option>
+            <option value="reduce">期限不变，减少月供</option>
+          </select>
+        </div>
+      </div>
+      <div class="fc-grid" id="fcResult"></div>
+      <p class="table-note" id="fcNote">「未来第几期」从未还的下一期算起，填 1 表示下期还款后立即提前还款。预测只为试算：不会写入、也不会改动你的还款记录、现金流或任何台账数据，离开即失效；实际以银行测算为准。</p>
+    </section>
+
     <section class="card">
       <div class="card-head">
         <h2>还款记录</h2>
