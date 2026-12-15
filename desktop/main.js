@@ -67,6 +67,17 @@ const LOG_FILE = path.join(LOG_DIR, 'server.log');
 const ICON_ICO = path.join(__dirname, 'icon.ico');
 const ICON_PNG = path.join(APP_ROOT, 'public', 'assets', 'icons', 'icon-192.png');
 
+/* 版本号取 package.json（打包时由 electron-builder 写入），构建时间取 scripts/version.js 生成的标记 */
+const APP_VERSION = app.getVersion();
+const BUILD_INFO = (function () {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'build-info.json'), 'utf8')) || {};
+  } catch (e) {
+    return {};
+  }
+})();
+const BUILD_LABEL = typeof BUILD_INFO.build === 'string' ? BUILD_INFO.build : '';
+
 const BRAND = '#c3412a';
 
 /* ------------------------------------------------------------------ 状态 */
@@ -146,7 +157,9 @@ function startServer() {
       LEDGER_HOME: DATA_HOME,
       PORT: String(port),
       HOST: '127.0.0.1',
-      NODE_ENV: 'production'
+      NODE_ENV: 'production',
+      APP_VERSION: APP_VERSION,
+      APP_BUILD: BUILD_LABEL
     });
     // 子进程是本机回环通信，别让它继承系统的 http 代理
     ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy']
@@ -155,7 +168,8 @@ function startServer() {
     env.no_proxy = env.NO_PROXY;
 
     rotateLog();
-    log('启动服务，端口 ' + port + '，程序目录 ' + APP_ROOT + '，数据目录 ' + DATA_HOME);
+    log('启动服务，端口 ' + port + '，版本 v' + APP_VERSION + (BUILD_LABEL ? '（' + BUILD_LABEL + '）' : '')
+      + '，程序目录 ' + APP_ROOT + '，数据目录 ' + DATA_HOME);
 
     child = spawn(process.execPath, [path.join(APP_ROOT, 'scripts', 'dev.js')], {
       cwd: APP_ROOT,
@@ -258,7 +272,7 @@ function createWindow() {
     minHeight: 620,
     show: false,
     backgroundColor: '#faf5f1',
-    title: '个人资金台账管家',
+    title: '个人资金台账管家 v' + APP_VERSION,
     icon: fs.existsSync(ICON_ICO) ? ICON_ICO : undefined,
     autoHideMenuBar: true,
     webPreferences: {
@@ -270,6 +284,9 @@ function createWindow() {
 
   Menu.setApplicationMenu(null);
   win.setMenuBarVisibility(false);
+
+  // 页面加载后会用自己的 <title> 覆盖窗口标题，这里拦下来，让标题始终带版本号
+  win.on('page-title-updated', function (e) { e.preventDefault(); });
 
   // 页面里的外链走系统浏览器，不在壳里开新窗口
   win.webContents.setWindowOpenHandler(function (detail) {
@@ -323,12 +340,27 @@ function splashUrl() {
     + 'background:linear-gradient(140deg,#a13921,#672c1e);color:#fff;font-size:40px;font-weight:600;'
     + 'display:flex;align-items:center;justify-content:center}'
     + 'h1{font-size:17px;font-weight:500;margin:0 0 8px}p{font-size:13px;color:#8e7f75;margin:0}'
+    + '.v{font-size:12px;color:#b3a49a;margin-top:12px;letter-spacing:.04em}'
     + '</style></head><body><div class="b"><div class="m">资</div>'
-    + '<h1>个人资金台账管家</h1><p>正在启动本地服务与数据库…</p></div></body></html>';
+    + '<h1>个人资金台账管家</h1><p>正在启动本地服务与数据库…</p>'
+    + '<p class="v">v' + APP_VERSION + '</p></div></body></html>';
   return 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
 }
 
 /* ---------------------------------------------------------------- 托盘 */
+
+function showAbout() {
+  dialog.showMessageBox({
+    type: 'info',
+    title: '关于资金台账',
+    message: '个人资金台账管家 v' + APP_VERSION,
+    detail: '构建时间：' + (BUILD_LABEL || '开发模式') +
+      '\n数据目录：' + DATA_HOME +
+      '\n日志文件：' + LOG_FILE +
+      '\n版本号每次打包自动递增（npm run release:win）。',
+    buttons: ['知道了']
+  });
+}
 
 function createTray() {
   let image = null;
@@ -341,7 +373,7 @@ function createTray() {
     tray = null;
     return;
   }
-  tray.setToolTip('个人资金台账管家');
+  tray.setToolTip('个人资金台账管家 v' + APP_VERSION);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开主界面', click: showWindow },
     { label: '在浏览器中打开', click: function () { if (serverPort) shell.openExternal('http://127.0.0.1:' + serverPort); } },
@@ -351,6 +383,7 @@ function createTray() {
     { label: '打开备份目录', click: function () { shell.openPath(path.join(DATA_HOME, 'backups')); } },
     { label: '查看服务日志', click: function () { shell.openPath(LOG_FILE); } },
     { type: 'separator' },
+    { label: '关于资金台账 v' + APP_VERSION, click: showAbout },
     { label: '退出', click: function () { quitApp(); } }
   ]));
   tray.on('double-click', showWindow);

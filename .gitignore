@@ -16,3 +16,6 @@ ios/*.ipa
 dist/
 DerivedData/
 xcuserdata/
+
+# 打包时生成的构建标记（桌面版读取版本与构建时间）
+desktop/build-info.json

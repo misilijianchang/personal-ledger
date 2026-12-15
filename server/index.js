@@ -112,6 +112,7 @@ const server = app.listen(config.port, config.host, async function () {
   console.log('  个人资金台账管家 · 服务已启动');
   console.log('  地址   http://' + shown + ':' + config.port);
   console.log('  环境   ' + config.env + ' · Node ' + process.version);
+  console.log('  版本   v' + config.app.version + (config.app.build ? ' · 构建 ' + config.app.build : ''));
   console.log('  数据库 ' + config.db.user + '@' + config.db.host + ':' + config.db.port + '/' + config.db.database);
 
   const ok = await db.init();

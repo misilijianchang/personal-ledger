@@ -1,6 +1,6 @@
 {
   "name": "personal-ledger",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "个人资金台账管家 —— 房贷试算 / 贷款计划 / 现金流台账 / 资料与日程，Node + MySQL 应用包",
   "type": "commonjs",
@@ -17,8 +17,11 @@
     "dev": "node scripts/dev.js",
     "desktop": "electron .",
     "icon": "node desktop/make-icon.js",
-    "dist:win": "electron-builder --win --x64",
-    "dist:dir": "electron-builder --win --x64 --dir",
+    "version:show": "node scripts/version.js",
+    "version:bump": "node scripts/version.js bump",
+    "dist:win": "node scripts/version.js stamp && electron-builder --win --x64",
+    "dist:dir": "node scripts/version.js stamp && electron-builder --win --x64 --dir",
+    "release:win": "node scripts/version.js bump && npm run dist:win",
     "db:init": "node scripts/init-db.js",
     "db:check": "node scripts/check-db.js",
     "db:backup": "node scripts/backup.js",
@@ -60,11 +63,15 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "desktop/icon.ico",
