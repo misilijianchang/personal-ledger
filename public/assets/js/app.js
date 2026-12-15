@@ -4219,6 +4219,14 @@
       paintUpdate(d);
       if (force) {
         var chk = d.check || {};
+        var desk = updDesk();
+        var winAsset = chk.latest && chk.latest.assets && chk.latest.assets.win;
+        // 桌面安装版：手动点「检查更新」发现新版本后，直接自动下载并静默安装，无需再点一次
+        if (chk.state === 'ok' && chk.hasUpdate && chk.latest && desk && !desk.portable && winAsset && winAsset.url) {
+          toast('发现新版本 v' + chk.latest.version + '，正在自动下载并安装…');
+          startDesktopUpdate();
+          return;
+        }
         if (chk.state === 'ok') toast(chk.hasUpdate ? '发现新版本 v' + chk.latest.version : '已是最新版本');
         else if (chk.state === 'private') toast('仓库为私有，请通过发布页查看更新');
         else toast('暂未获取到 GitHub 最新版本', true);
