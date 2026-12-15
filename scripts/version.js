@@ -71,6 +71,19 @@ function syncLoginBadge(version) {
   return true;
 }
 
+/** 静态资源带 ?v=版本号，避免浏览器 7 天强缓存导致改版后看到旧样式/脚本 */
+function syncAssetVersion(version) {
+  if (!fs.existsSync(HTML)) return false;
+  const text = fs.readFileSync(HTML, 'utf8');
+  const next = text.replace(
+    /(\/assets\/(?:js\/boot\.js|js\/app\.js|css\/app\.css))(?:\?v=[^"']*)?/g,
+    '$1?v=' + version
+  );
+  if (next === text) return false;
+  fs.writeFileSync(HTML, next, 'utf8');
+  return true;
+}
+
 function syncIosVersion(version) {
   if (!fs.existsSync(IOS_YML)) return false;
   const text = fs.readFileSync(IOS_YML, 'utf8');
@@ -93,11 +106,13 @@ function applyVersion(next) {
   pkg.version = next;
   fs.writeFileSync(PKG, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
   const htmlChanged = syncLoginBadge(next);
+  const assetChanged = syncAssetVersion(next);
   const iosChanged = syncIosVersion(next);
   const info = writeBuildStamp(next);
   console.log('版本 ' + old + ' → ' + next + '（构建 ' + info.build + '）');
   console.log('  package.json       已更新');
   console.log('  登录页兜底标签      ' + (htmlChanged ? '已同步' : '未找到标签，跳过'));
+  console.log('  静态资源缓存版本    ' + (assetChanged ? '已同步 ?v=' + next : '已是最新'));
   console.log('  ios/project.yml     ' + (iosChanged ? '已同步（build 号 +1）' : '未找到版本字段，跳过'));
   return info;
 }
