@@ -90,6 +90,7 @@ function runBackup(reason) {
       '--no-defaults',
       '--single-transaction',
       '--quick',
+      '--no-tablespaces',
       '--routines',
       '--triggers',
       '--default-character-set=utf8mb4',

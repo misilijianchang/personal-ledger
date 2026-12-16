@@ -54,7 +54,7 @@ app.use('/api', async function (req, res, next) {
     ok: false,
     code: 'DB_DOWN',
     error: '数据库未连接（' + db.lastErrorText() + '）',
-    hint: '确认 MySQL 已启动（net start MySQL80），并核对 .env 里的 DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME'
+    hint: '确认 MySQL 已启动（Linux: systemctl status mysql / mysqld；Windows: net start MySQL80），并核对 .env 里的 DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME'
   });
 });
 

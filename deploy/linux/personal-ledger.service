@@ -1,0 +1,35 @@
+[Unit]
+Description=Personal Ledger (个人资金台账管家)
+Documentation=file://__APP_DIR__/README-LINUX.md
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ledger
+Group=ledger
+WorkingDirectory=__APP_DIR__
+Environment=NODE_ENV=production
+Environment=LEDGER_HOME=__DATA_DIR__
+ExecStart=__NODE__ __APP_DIR__/server/index.js
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# 数据目录 /var/lib/personal-ledger（由 systemd 自动创建并归属 ledger 用户）
+StateDirectory=personal-ledger
+StateDirectoryMode=0750
+
+# 基础加固：系统目录只读、隔离临时目录和家目录
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=personal-ledger
+
+[Install]
+WantedBy=multi-user.target
