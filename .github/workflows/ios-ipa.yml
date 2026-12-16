@@ -17,9 +17,9 @@ on:
 jobs:
   build:
     name: Compile & package
-    # 用 macos-latest。实测：macos-13 已退役（任务排队永远分配不到），
-    # macos-14 在免费账号会被解析成 arm64 大规格 runner 而直接取消。
-    runs-on: macos-latest
+    # 用 Intel 规格的 macOS runner：macos-latest 在 2026-12 指向 arm64 规格，
+    # 免费账号排队长且曾出现 15 分钟未分配到 runner 被取消；macos-15-intel 可正常出包。
+    runs-on: macos-15-intel
     timeout-minutes: 25
 
     steps:
