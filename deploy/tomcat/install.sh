@@ -1,53 +1,115 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# 个人资金台账管家 · Tomcat 9 + Oracle 安装脚本（以 root 运行）
+# 个人资金台账管家 · Tomcat 9 + Oracle 安装脚本
 #
-# 用法（在解压后的部署包根目录）：
+# 用 Tomcat 的运行用户执行即可（推荐，如 tomcat 用户），不需要 root：
+#   bash deploy/tomcat/install.sh
+#   bash deploy/tomcat/install.sh --restart
+# 也可以用 root 执行（脚本会把生成的配置交给 Tomcat 属主）：
 #   sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 #
 # 可选环境变量：
-#   CATALINA_BASE   默认等于 CATALINA_HOME
-#   LEDGER_HOME     文档/SQL 存放目录，默认 /opt/personal-ledger
+#   CATALINA_HOME   Tomcat 安装目录（未设置时自动探测 /opt/tomcat、/usr/local/tomcat 等）
+#   CATALINA_BASE   默认等于 CATALINA_HOME（发行版包安装时可能是 /var/lib/tomcat9）
+#   LEDGER_HOME     SQL/文档存放目录；root 运行默认 /opt/personal-ledger，
+#                   非 root 运行默认 $CATALINA_BASE/personal-ledger
 #
 # 做四件事：
-#   1. 把 SQL、说明文档复制到 /opt/personal-ledger
+#   1. 把 SQL、说明文档复制到 $LEDGER_HOME
 #   2. 把 personal-ledger.war 部署为 ROOT.war（应用必须挂在根上下文，前端使用 /api、/assets 绝对路径）
 #   3. 如不存在则生成 ${catalina.base}/conf/personal-ledger.properties（保留已有配置）
-#   4. 复制 ojdbc8.jar 到 Tomcat lib（JNDI 可选使用）
+#   4. 复制 ojdbc8.jar 到 Tomcat lib（JNDI 连接池可选；WAR 已内置驱动，直连模式不需要）
 #
+# 安装前检查：当前用户对 $CATALINA_BASE/webapps 是否有写权限。
+# 若 Tomcat 以 tomcat 用户运行而你是 root/其他用户，请这样执行：
+#   sudo -u tomcat -H bash deploy/tomcat/install.sh        # 或 chown 后直接跑
 # 默认不重启 Tomcat；加 --restart 参数可调用 shutdown.sh / startup.sh 重启。
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
-TOMCAT_HOME="${CATALINA_HOME:-/opt/tomcat}"
-TOMCAT_BASE="${CATALINA_BASE:-$TOMCAT_HOME}"
-APP_HOME="${LEDGER_HOME:-/opt/personal-ledger}"
 WAR_SRC="$SRC_DIR/personal-ledger.war"
 
 say()  { printf '\033[1;36m[install]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[install]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[install]\033[0m %s\n' "$*" >&2; exit 1; }
 
-[ "${EUID:-$(id -u)}" -eq 0 ] || die "请用 root 运行：sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh"
-[ -f "$WAR_SRC" ] || die "找不到 $WAR_SRC，请在解压后的部署包根目录执行"
-[ -d "$TOMCAT_BASE/webapps" ] || die "未找到 Tomcat 目录：$TOMCAT_BASE/webapps（请设置 CATALINA_HOME=/你的/tomcat）"
+IS_ROOT=0
+[ "${EUID:-$(id -u)}" -eq 0 ] && IS_ROOT=1
+RUN_USER="$(id -un)"
+RUN_GROUP="$(id -gn 2>/dev/null || echo "$RUN_USER")"
 
-say "复制 SQL 与说明文档到 $APP_HOME"
-install -d -m 755 "$APP_HOME" "$APP_HOME/sql" "$APP_HOME/deploy"
-if [ "$SRC_DIR" != "$APP_HOME" ]; then
-  cp "$SRC_DIR"/sql/*.sql "$APP_HOME/sql/"
-  [ -f "$SRC_DIR/README-TOMCAT-ORACLE.md" ] && cp "$SRC_DIR/README-TOMCAT-ORACLE.md" "$APP_HOME/"
-  [ -f "$SRC_DIR/CHANGELOG.md" ] && cp "$SRC_DIR/CHANGELOG.md" "$APP_HOME/"
-  cp "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR"/*.example "$APP_HOME/deploy/"
-  chmod +x "$APP_HOME/deploy/"*.sh
+# ---------- 1. 定位 Tomcat 目录 ----------
+TOMCAT_BASE="${CATALINA_BASE:-${CATALINA_HOME:-}}"
+if [ -z "$TOMCAT_BASE" ]; then
+  for cand in /opt/tomcat /usr/local/tomcat /var/lib/tomcat9 /var/lib/tomcat10 "$HOME/tomcat"; do
+    if [ -d "$cand/webapps" ]; then TOMCAT_BASE="$cand"; break; fi
+  done
+  for cand in /opt/apache-tomcat-*; do
+    if [ -d "$cand/webapps" ]; then TOMCAT_BASE="$cand"; break; fi
+  done
+fi
+[ -n "$TOMCAT_BASE" ] && [ -d "$TOMCAT_BASE/webapps" ] || \
+  die "未找到 Tomcat 目录（$TOMCAT_BASE）。请设置 CATALINA_HOME=/你的/tomcat 后再执行，例如：CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh"
+TOMCAT_BASE="$(cd "$TOMCAT_BASE" && pwd)"
+TOMCAT_HOME="${CATALINA_HOME:-$TOMCAT_BASE}"
+# Debian/Ubuntu 的 tomcat9 包：CATALINA_BASE=/var/lib/tomcat9，CATALINA_HOME=/usr/share/tomcat9
+if [ -z "${CATALINA_HOME:-}" ] && [ "$TOMCAT_BASE" = "/var/lib/tomcat9" ] && [ -d /usr/share/tomcat9 ]; then
+  TOMCAT_HOME=/usr/share/tomcat9
 fi
 
+[ -f "$WAR_SRC" ] || die "找不到 $WAR_SRC，请在解压后的部署包根目录执行"
+
+# 配置目录（Java 端固定读取 ${catalina.base}/conf/personal-ledger.properties）
+CONF_DIR="$TOMCAT_BASE/conf"
+if [ ! -d "$CONF_DIR" ]; then
+  warn "未找到 $CONF_DIR（当前 CATALINA_BASE=$TOMCAT_BASE）。若为发行版包安装，请确认 conf 软链或设置 CATALINA_BASE。"
+fi
+CONF_FILE="$CONF_DIR/personal-ledger.properties"
+
+# 文档目录默认值：非 root 时放到 Tomcat 自己目录下，避免依赖 /opt 写权限
+if [ -n "${LEDGER_HOME:-}" ]; then
+  APP_HOME="$LEDGER_HOME"
+elif [ "$IS_ROOT" -eq 1 ]; then
+  APP_HOME="/opt/personal-ledger"
+else
+  APP_HOME="$TOMCAT_BASE/personal-ledger"
+fi
+
+# ---------- 2. 权限检查 ----------
+if [ ! -w "$TOMCAT_BASE/webapps" ]; then
+  die "当前用户 $RUN_USER 对 $TOMCAT_BASE/webapps 没有写权限。请用 Tomcat 的运行用户执行（例如：sudo -u tomcat -H bash deploy/tomcat/install.sh），或以 root 执行。"
+fi
+
+# ---------- 3. 复制 SQL 与说明文档 ----------
+if mkdir -p "$APP_HOME/sql" "$APP_HOME/deploy" 2>/dev/null && [ -w "$APP_HOME" ]; then
+  if [ "$SRC_DIR" != "$APP_HOME" ]; then
+    if ls "$SRC_DIR"/sql/oracle-*.sql >/dev/null 2>&1; then
+      cp "$SRC_DIR"/sql/oracle-*.sql "$APP_HOME/sql/"
+    else
+      cp "$SRC_DIR"/sql/*.sql "$APP_HOME/sql/"
+    fi
+    [ -f "$SRC_DIR/README-TOMCAT-ORACLE.md" ] && cp "$SRC_DIR/README-TOMCAT-ORACLE.md" "$APP_HOME/"
+    [ -f "$SRC_DIR/CHANGELOG.md" ] && cp "$SRC_DIR/CHANGELOG.md" "$APP_HOME/"
+    cp "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR"/*.example "$APP_HOME/deploy/"
+    chmod +x "$APP_HOME/deploy/"*.sh
+  fi
+  say "已复制 SQL 与说明文档到 $APP_HOME"
+else
+  warn "当前用户 $RUN_USER 无法写入文档目录 $APP_HOME，跳过复制（不影响本次部署；可在部署包目录里查看 SQL 与文档，或用 LEDGER_HOME=/可写目录 重跑）"
+fi
+
+# ---------- 4. 部署 WAR 为 ROOT.war ----------
 say "部署 WAR 为 ROOT.war（根上下文）"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-BACKUP_DIR="$TOMCAT_BASE/webapps-backup/$STAMP"
-mkdir -p "$BACKUP_DIR"
+BACKUP_ROOT="$TOMCAT_BASE/webapps-backup"
+if ! mkdir -p "$BACKUP_ROOT/$STAMP" 2>/dev/null; then
+  # 有的部署只给 webapps 写权限，备份放到当前用户家目录
+  BACKUP_ROOT="$HOME/personal-ledger-webapps-backup"
+  mkdir -p "$BACKUP_ROOT/$STAMP" || die "无法创建备份目录 $BACKUP_ROOT/$STAMP"
+fi
+BACKUP_DIR="$BACKUP_ROOT/$STAMP"
 if [ -d "$TOMCAT_BASE/webapps/ROOT" ]; then
   mv "$TOMCAT_BASE/webapps/ROOT" "$BACKUP_DIR/ROOT.exploded"
   say "已备份原有 ROOT 应用到 $BACKUP_DIR/ROOT.exploded"
@@ -58,45 +120,96 @@ if [ -f "$TOMCAT_BASE/webapps/ROOT.war" ]; then
 fi
 cp "$WAR_SRC" "$TOMCAT_BASE/webapps/ROOT.war"
 chmod 644 "$TOMCAT_BASE/webapps/ROOT.war"
+say "已部署 $TOMCAT_BASE/webapps/ROOT.war"
 
-CONF_FILE="$TOMCAT_BASE/conf/personal-ledger.properties"
-if [ ! -f "$CONF_FILE" ]; then
+# ---------- 5. 生成/保留配置文件 ----------
+CONF_READY=1
+if [ -f "$CONF_FILE" ]; then
+  say "保留已有配置 $CONF_FILE"
+elif [ -d "$CONF_DIR" ] && [ -w "$CONF_DIR" ]; then
   install -m 640 "$SCRIPT_DIR/personal-ledger.properties.example" "$CONF_FILE"
-  CONF_GROUP="$(stat -c '%G' "$TOMCAT_BASE/conf" 2>/dev/null || echo root)"
-  chown "root:$CONF_GROUP" "$CONF_FILE" 2>/dev/null || true
+  # root 运行时把配置交给 Tomcat 目录属主，避免 Tomcat 用户读不到
+  if [ "$IS_ROOT" -eq 1 ]; then
+    WEB_OWNER="$(stat -c '%U:%G' "$TOMCAT_BASE/webapps" 2>/dev/null || true)"
+    [ -n "$WEB_OWNER" ] && chown "$WEB_OWNER" "$CONF_FILE" 2>/dev/null || true
+  fi
   say "已生成 $CONF_FILE（请修改 db.url / db.user / db.password）"
 else
-  say "保留已有配置 $CONF_FILE"
+  # conf 目录不可写（如发行版包安装时 conf 属 root）：改写到 CATALINA_BASE（或家目录），
+  # 并用 -Dledger.config=... 告诉应用（写入 $CATALINA_BASE/bin/setenv.sh，Tomcat 启动时会自动 source）。
+  CONF_READY=0
+  FALLBACK_CONF=""
+  if [ -w "$TOMCAT_BASE" ]; then
+    FALLBACK_CONF="$TOMCAT_BASE/personal-ledger.properties"
+  elif [ -w "$HOME" ]; then
+    FALLBACK_CONF="$HOME/personal-ledger.properties"
+  fi
+  if [ -n "$FALLBACK_CONF" ]; then
+    [ -f "$FALLBACK_CONF" ] || install -m 600 "$SCRIPT_DIR/personal-ledger.properties.example" "$FALLBACK_CONF"
+    CONF_FILE="$FALLBACK_CONF"
+    SETENV="$TOMCAT_BASE/bin/setenv.sh"
+    if [ -d "$TOMCAT_BASE/bin" ] && [ -w "$TOMCAT_BASE/bin" ]; then
+      if [ ! -f "$SETENV" ]; then
+        printf '#!/bin/sh\n' > "$SETENV"
+        chmod +x "$SETENV" 2>/dev/null || true
+      fi
+      if ! grep -q "Dledger.config=" "$SETENV" 2>/dev/null; then
+        printf '\nJAVA_OPTS="$JAVA_OPTS -Dledger.config=%s"\n' "$CONF_FILE" >> "$SETENV"
+        say "已生成 $CONF_FILE，并写入 $SETENV（-Dledger.config）"
+        CONF_READY=1
+      else
+        say "已生成 $CONF_FILE；$SETENV 已有 -Dledger.config，按需改成 $CONF_FILE"
+        CONF_READY=1
+      fi
+    else
+      warn "已生成配置 $CONF_FILE，但 $TOMCAT_BASE/bin 不可写，无法自动写 setenv.sh"
+      warn "请管理员在 Tomcat 启动参数里加：-Dledger.config=$CONF_FILE（或把该文件放到 $CONF_DIR/personal-ledger.properties）"
+    fi
+  else
+    warn "无法创建配置文件：当前用户 $RUN_USER 对 $CONF_DIR、$TOMCAT_BASE、$HOME 都没有写权限"
+    warn "请让管理员补一份配置：install -m 640 '$SCRIPT_DIR/personal-ledger.properties.example' '$CONF_DIR/personal-ledger.properties'"
+  fi
 fi
 
+# ---------- 6. 复制 JDBC 驱动到 Tomcat lib（可选，JNDI 用） ----------
 if [ -f "$SRC_DIR/lib/ojdbc8.jar" ] && [ -d "$TOMCAT_HOME/lib" ]; then
-  if [ ! -f "$TOMCAT_HOME/lib/ojdbc8.jar" ]; then
+  if [ -f "$TOMCAT_HOME/lib/ojdbc8.jar" ]; then
+    : # 已存在
+  elif [ -w "$TOMCAT_HOME/lib" ]; then
     cp "$SRC_DIR/lib/ojdbc8.jar" "$TOMCAT_HOME/lib/ojdbc8.jar"
     chmod 644 "$TOMCAT_HOME/lib/ojdbc8.jar"
-    say "已复制 ojdbc8.jar 到 $TOMCAT_HOME/lib（供 JNDI 数据源可选使用）"
+    say "已复制 ojdbc8.jar 到 $TOMCAT_HOME/lib（JNDI 连接池可选使用）"
+  else
+    say "跳过复制 ojdbc8.jar 到 $TOMCAT_HOME/lib（当前用户无写权限；WAR 已自带驱动，直连模式不受影响；日后用 JNDI 连接池时由管理员 cp 过去即可）"
   fi
 fi
 
 echo
 say "部署完成。接下来："
-echo "  1) 初始化 Oracle（详见 $APP_HOME/README-TOMCAT-ORACLE.md）："
-echo "       以 SYSDBA 执行 $APP_HOME/sql/oracle-create-user.sql（先改密码）"
-echo "       以 ledger 用户执行 $APP_HOME/sql/oracle-schema.sql"
-echo "  2) 编辑配置：$CONF_FILE（db.password 与 SQL 中一致）"
-echo "  3) 重启 Tomcat："
-echo "       $TOMCAT_HOME/bin/shutdown.sh ; $TOMCAT_HOME/bin/startup.sh"
-echo "     （若为 systemd 管理：sudo systemctl restart tomcat）"
+echo "  1) 初始化 Oracle（详见部署包内 README-TOMCAT-ORACLE.md，SQL 位于部署包 sql/ 或可写时的 $APP_HOME/sql/）："
+echo "       以 SYSDBA 执行 sql/oracle-create-user.sql（先改密码）"
+echo "       以 ledger 用户执行 sql/oracle-schema.sql"
+if [ "$CONF_READY" -eq 1 ]; then
+  echo "  2) 编辑配置：$CONF_FILE（db.password 与 SQL 中一致）"
+  echo "       vi $CONF_FILE"
+else
+  echo "  2) 配置尚未生成，请按上面提示由管理员创建 $CONF_DIR/personal-ledger.properties"
+fi
+echo "  3) 重启 Tomcat（以 Tomcat 运行用户执行，无需 sudo）："
+echo "       $TOMCAT_BASE/bin/shutdown.sh ; sleep 2 ; $TOMCAT_BASE/bin/startup.sh"
+echo "     （若为 systemd 管理：systemctl restart tomcat / tomcat9，或由管理员执行）"
 echo "  4) 验证：curl http://127.0.0.1:8080/api/health"
 echo "  5) 浏览器访问 http://服务器IP:8080/ ，首次会引导创建管理员"
 echo
 
+# ---------- 7. 可选重启 ----------
 if [ "${1:-}" = "--restart" ]; then
-  if [ -x "$TOMCAT_HOME/bin/shutdown.sh" ] && [ -x "$TOMCAT_HOME/bin/startup.sh" ]; then
+  if [ -x "$TOMCAT_BASE/bin/shutdown.sh" ] && [ -x "$TOMCAT_BASE/bin/startup.sh" ]; then
     say "按 --restart 参数重启 Tomcat"
-    CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" "$TOMCAT_HOME/bin/shutdown.sh" 2>/dev/null || true
+    CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" "$TOMCAT_BASE/bin/shutdown.sh" 2>/dev/null || true
     sleep 2
-    CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" "$TOMCAT_HOME/bin/startup.sh" || warn "startup.sh 失败，请检查 JAVA_HOME / Tomcat 日志"
+    CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" "$TOMCAT_BASE/bin/startup.sh" || warn "startup.sh 失败，请检查 JAVA_HOME / Tomcat 日志"
   else
-    warn "未找到 Tomcat 的 shutdown.sh/startup.sh，请手动重启"
+    warn "未找到 Tomcat 的 shutdown.sh/startup.sh，请手动重启（或由管理员 systemctl restart）"
   fi
 fi

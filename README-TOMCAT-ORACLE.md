@@ -112,17 +112,35 @@ SELECT * FROM APP_META;
 cd /tmp
 tar -xzf personal-ledger-tomcat-oracle-1.5.1.tar.gz
 cd personal-ledger-tomcat-oracle-1.5.1
+```
 
-# 安装：部署 ROOT.war、复制 SQL/文档到 /opt/personal-ledger、生成配置
+安装脚本**不需要 root**，推荐直接用 Tomcat 的运行用户（如 `tomcat`）执行：
+
+```bash
+# 方式 A（推荐）：Tomcat 以 tomcat 用户运行，/opt/tomcat 归 tomcat 所有
+bash deploy/tomcat/install.sh
+
+# 如果当前登录的是 root 或其他用户，切到 Tomcat 运行用户再执行：
+sudo -u tomcat -H bash deploy/tomcat/install.sh
+
+# 方式 B：以 root 执行（脚本会把生成的配置 chown 给 Tomcat 目录属主）
 sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 ```
 
-如果你的 Tomcat 目录不是 `/opt/tomcat`，把 `CATALINA_HOME` 换成实际路径；若使用 `CATALINA_BASE` 分离配置，再加 `CATALINA_BASE=/你的/base`。
+脚本行为与注意点：
 
-脚本完成后编辑配置：
+- 自动探测 `/opt/tomcat`、`/usr/local/tomcat`、`/var/lib/tomcat9`、`/var/lib/tomcat10`、`$HOME/tomcat`、`/opt/apache-tomcat-*`；找不到时请设置 `CATALINA_HOME=/你的/tomcat`（系统包安装可写 `CATALINA_BASE=/var/lib/tomcat9 CATALINA_HOME=/usr/share/tomcat9`）。
+- 当前用户必须对 `$CATALINA_BASE/webapps` 有写权限，脚本开头会检查并给出提示；不满足就换 Tomcat 运行用户执行（见方式 A）或由管理员处理。
+- SQL/说明文档默认复制到 `$CATALINA_BASE/personal-ledger`（非 root 时，例如 `/opt/tomcat/personal-ledger`；root 时为 `/opt/personal-ledger`），可用 `LEDGER_HOME=/可写目录` 覆盖；目录不可写时跳过复制，不影响部署。
+- 配置文件默认生成在 `$CATALINA_BASE/conf/personal-ledger.properties`。如果 `conf` 目录不可写（如发行版包安装时属 root）：脚本会改写到 `$CATALINA_BASE/personal-ledger.properties`，并自动在 `$CATALINA_BASE/bin/setenv.sh` 追加 `-Dledger.config=该文件`；若 `bin` 也不可写，按脚本提示由管理员在启动参数中加上 `-Dledger.config=...`。
+- `lib/ojdbc8.jar` 仅在 `$CATALINA_HOME/lib` 可写且尚无该文件时复制；不可写会跳过（WAR 内已自带驱动，直连模式不受影响；日后用 JNDI 连接池时由管理员手动复制）。
+- 旧 `webapps/ROOT`、`ROOT.war` 会备份到 `$CATALINA_BASE/webapps-backup/<时间戳>/`（该目录不可写时改存到 `~/personal-ledger-webapps-backup/`）。
+- 默认不重启 Tomcat；追加 `--restart` 参数会调用 `shutdown.sh` / `startup.sh` 重启。
+
+脚本完成后编辑配置（路径以脚本实际输出为准）：
 
 ```bash
-sudo nano /opt/tomcat/conf/personal-ledger.properties
+vi /opt/tomcat/conf/personal-ledger.properties
 ```
 
 ```properties
@@ -139,24 +157,22 @@ github.repo=personal-ledger
 github.token=
 ```
 
-重启 Tomcat：
+重启 Tomcat（用 Tomcat 运行用户执行，无需 sudo）：
 
 ```bash
-# 1) 标准脚本方式（注意 JAVA_HOME 需已配置，比如 /usr/lib/jvm/java-8-openjdk）
-sudo /opt/tomcat/bin/shutdown.sh || true
+# 标准脚本方式（JAVA_HOME 需已配置，比如 /usr/lib/jvm/java-8-openjdk）
+/opt/tomcat/bin/shutdown.sh || true
 sleep 2
-sudo /opt/tomcat/bin/startup.sh
+/opt/tomcat/bin/startup.sh
 
-# 2) 或者如果 Tomcat 由 systemd 管理：
-# sudo systemctl restart tomcat
+# 若 Tomcat 由 systemd 管理：
+# sudo systemctl restart tomcat9     # 或 tomcat
 ```
 
-如果 Tomcat 以非 root 用户运行（推荐 `tomcat` 用户），请确保该用户能读取配置文件：
+如果配置文件之前由 root 创建、Tomcat 用户读不到（提示 Permission denied），用 root 修正属主一次：
 
 ```bash
-ls -l /opt/tomcat/conf/personal-ledger.properties   # 应为 root:tomcat 640 之类
-# 如不可读：
-sudo chown root:$(stat -c '%G' /opt/tomcat/conf) /opt/tomcat/conf/personal-ledger.properties
+sudo chown $(stat -c '%U:%G' /opt/tomcat/webapps) /opt/tomcat/conf/personal-ledger.properties
 sudo chmod 640 /opt/tomcat/conf/personal-ledger.properties
 ```
 
