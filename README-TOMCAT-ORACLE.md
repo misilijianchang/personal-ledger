@@ -287,6 +287,7 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 | 启动报 `ClassNotFoundException: javax.servlet.http.HttpServlet` 或 `NoClassDefFoundError: javax/servlet/...` | 用了 Tomcat 10/11；请换 **Tomcat 9.x** |
 | `/api/health` 503，`无法连接 Oracle` | 检查 Oracle 监听（`lsnrctl status`）、`db.url` 主机/端口/服务名；用 `tnsping` 或 `sqlplus ledger/密码@//127.0.0.1:1521/ORCLPDB1` 验证 |
 | `/api/health` 503，`数据表不存在` | 没有以 `ledger` 用户执行 `sql/oracle-schema.sql`，或表建在了别的 schema；确认 `SELECT TABLE_NAME FROM USER_TABLES` 在 `LEDGER` 下有 7 张表 |
+| 报 `ORA-01950: 对表空间 'USERS' 无权限` | 应用用户 `ledger` 没有 `USERS` 表空间配额（建用户时未授权限，或当前登录的不是 SYSDBA 无法分配配额）。以 **SYSDBA** 执行 `ALTER USER ledger QUOTA UNLIMITED ON USERS;`（或 `GRANT UNLIMITED TABLESPACE TO ledger;`），确认 `SELECT tablespace_name, max_bytes FROM user_ts_quotas;`（以 ledger 登录）有 `USERS` 行后，再以 ledger 重跑 `oracle-schema.sql`；在 `oracle-create-user.sql` 的 `CREATE USER` 就报此错时，改用 `sqlplus / as sysdba` 或 `sys/密码@... as sysdba` 执行 |
 | `ORA-01017 用户名或密码不正确` | `personal-ledger.properties` 的 `db.user` / `db.password` 与 `oracle-create-user.sql` 不一致；注意密码大小写与引号 |
 | `ORA-12514 服务名不正确` | `db.url` 里的 `ORCLPDB1` 换成实际 PDB 服务名（`lsnrctl status` 查看） |
 | 页面能开但登录后马上掉线 | 用 HTTP 访问却设置了 `session.secure=true`；改回 `false` 重启 |
