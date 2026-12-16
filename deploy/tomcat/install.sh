@@ -9,7 +9,7 @@
 #   sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 #
 # 部署目标：webapps/xfbiderjc.war（上下文路径 /xfbiderjc/）
-#   访问地址：http://服务器IP:8080/xfbiderjc/
+#   访问地址：http://服务器IP:8888/xfbiderjc/（脚本默认把 HTTP Connector 端口改为 8888）
 #   已有的 ROOT 应用不会被改动或删除。
 #   注：SQL 脚本（建用户/建表）需事先在数据库执行，本脚本不涉及数据库操作。
 #
@@ -18,12 +18,15 @@
 #   CATALINA_BASE   默认等于 CATALINA_HOME（发行版包安装时可能是 /var/lib/tomcat9）
 #   LEDGER_HOME     说明文档存放目录；root 运行默认 /opt/personal-ledger，
 #                   非 root 运行默认 $CATALINA_BASE/personal-ledger
+#   TOMCAT_PORT     Tomcat HTTP Connector 端口，默认 8888（改前自动备份 server.xml；
+#                   传 TOMCAT_PORT=keep 不修改，或传其他端口如 8080）
 #
-# 做三件事：
+# 做四件事：
 #   1. 把 WAR 部署为 $CATALINA_BASE/webapps/xfbiderjc.war（旧 xfbiderjc 先备份）
 #   2. 如不存在则生成 ${catalina.base}/conf/personal-ledger.properties（保留已有配置）
 #      优先使用同目录下已填好的 personal-ledger.properties，没有才用 .example 模板
 #   3. 复制 ojdbc8.jar 到 Tomcat lib（JNDI 连接池可选；WAR 已内置驱动，直连模式不需要）
+#   4. 把 ${catalina.base}/conf/server.xml 中 HTTP Connector 端口调整为 TOMCAT_PORT（默认 8888）
 #
 # 安装前检查：当前用户对 $CATALINA_BASE/webapps 是否有写权限。
 # 若 Tomcat 以 tomcat 用户运行而你是 root/其他用户，请这样执行：
@@ -117,6 +120,59 @@ fi
 # ---------- 2. 权限检查 ----------
 if [ ! -w "$TOMCAT_BASE/webapps" ]; then
   die "当前用户 $RUN_USER 对 $TOMCAT_BASE/webapps 没有写权限。请用 Tomcat 的运行用户执行（例如：sudo -u tomcat -H bash deploy/tomcat/install.sh），或以 root 执行。"
+fi
+
+# ---------- 2b. 调整 Tomcat HTTP 端口（默认 8888，TOMCAT_PORT 覆盖，传 keep/skip 不改） ----------
+TOMCAT_PORT="${TOMCAT_PORT:-8888}"
+PORT_HINT="$TOMCAT_PORT"
+if [ "$TOMCAT_PORT" = "keep" ] || [ "$TOMCAT_PORT" = "skip" ]; then
+  CUR_PORT="$(grep -oE '<Connector[^>]*[[:space:]]port="[0-9]+"' "$TOMCAT_BASE/conf/server.xml" 2>/dev/null | head -1 | sed -E 's/.*port="([0-9]+)"/\1/' || true)"
+  [ -n "$CUR_PORT" ] && PORT_HINT="$CUR_PORT"
+  say "按 TOMCAT_PORT=$TOMCAT_PORT 设置，不修改 server.xml（当前 HTTP 端口：${CUR_PORT:-未知}）"
+else
+  case "$TOMCAT_PORT" in ''|*[!0-9]*) die "TOMCAT_PORT 必须是数字端口（或 keep 不修改）：$TOMCAT_PORT" ;; esac
+  [ "$TOMCAT_PORT" -ge 1 ] && [ "$TOMCAT_PORT" -le 65535 ] || die "TOMCAT_PORT 超出范围（1-65535）：$TOMCAT_PORT"
+  SERVER_XML="$TOMCAT_BASE/conf/server.xml"
+  if [ ! -f "$SERVER_XML" ]; then
+    warn "未找到 $SERVER_XML，跳过端口调整；请手动把 <Connector port=\"...\"> 改为 $TOMCAT_PORT 后重启"
+  elif [ ! -w "$SERVER_XML" ]; then
+    warn "当前用户 $RUN_USER 无法写入 $SERVER_XML，跳过端口调整；请让管理员把 HTTP Connector 的 port 改为 $TOMCAT_PORT"
+  else
+    CUR_PORT="$(grep -oE '<Connector[^>]*[[:space:]]port="[0-9]+"' "$SERVER_XML" 2>/dev/null | head -1 | sed -E 's/.*port="([0-9]+)"/\1/' || true)"
+    if [ -z "$CUR_PORT" ]; then
+      warn "未在 $SERVER_XML 找到带固定端口的 <Connector port=\"...\">（可能是变量占位），跳过端口调整；请手动改为 $TOMCAT_PORT"
+    elif [ "$CUR_PORT" = "$TOMCAT_PORT" ]; then
+      say "Tomcat HTTP 端口已是 $TOMCAT_PORT（$SERVER_XML）"
+    else
+      PORT_BAK="$SERVER_XML.bak.$(date +%Y%m%d-%H%M%S)"
+      cp -p "$SERVER_XML" "$PORT_BAK"
+      PORT_OK=0
+      if command -v python3 >/dev/null 2>&1; then
+        if PORT="$TOMCAT_PORT" python3 - "$SERVER_XML" <<'PY'
+import os, re, sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+pat = re.compile(r'(<Connector\b[^>]*?\bport=")(\d+)(")')
+new, n = pat.subn(lambda m: m.group(1) + os.environ['PORT'] + m.group(3), s, count=1)
+if n != 1:
+    sys.exit(2)
+open(p, 'w', encoding='utf-8').write(new)
+PY
+        then PORT_OK=1; fi
+      elif command -v perl >/dev/null 2>&1; then
+        if PORT="$TOMCAT_PORT" perl -0777 -pi -e 's/(<Connector\b[^>]*?\bport=")(\d+)(")/$1.$ENV{PORT}.$3/e' "$SERVER_XML"; then PORT_OK=1; fi
+      else
+        if sed -i -E "0,/(<Connector[^>]*[[:space:]]port=\")([0-9]+)(\")/s//\1${TOMCAT_PORT}\3/" "$SERVER_XML"; then PORT_OK=1; fi
+      fi
+      NOW_PORT="$(grep -oE '<Connector[^>]*[[:space:]]port="[0-9]+"' "$SERVER_XML" 2>/dev/null | head -1 | sed -E 's/.*port="([0-9]+)"/\1/' || true)"
+      if [ "$PORT_OK" -eq 1 ] && [ "$NOW_PORT" = "$TOMCAT_PORT" ]; then
+        say "已将 Tomcat HTTP 端口 $CUR_PORT → $TOMCAT_PORT（$SERVER_XML，备份 $PORT_BAK；重启 Tomcat 后生效）"
+      else
+        cp -p "$PORT_BAK" "$SERVER_XML" 2>/dev/null || true
+        warn "自动修改 $SERVER_XML 端口失败，已恢复原文件；请手动把 HTTP Connector 的 port 从 $CUR_PORT 改成 $TOMCAT_PORT"
+      fi
+    fi
+  fi
 fi
 
 # ---------- 3. 复制说明文档（SQL 已在数据库执行过，此处不再复制 sql/） ----------
@@ -232,11 +288,11 @@ if [ "$CONF_READY" -eq 1 ]; then
 else
   echo "  1) 配置尚未生成，请按上面提示由管理员创建 $CONF_DIR/personal-ledger.properties"
 fi
-echo "  2) 重启 Tomcat（以 Tomcat 运行用户执行，无需 sudo）："
+echo "  2) 重启 Tomcat（以 Tomcat 运行用户执行，无需 sudo；端口调整需重启后生效）："
 echo "       $TOMCAT_BASE/bin/shutdown.sh ; sleep 2 ; $TOMCAT_BASE/bin/startup.sh"
 echo "     （若为 systemd 管理：systemctl restart tomcat / tomcat9，或由管理员执行）"
-echo "  3) 验证（把 8080 换成你的 Tomcat 端口）：curl -s http://127.0.0.1:8080/$APP_NAME/api/health"
-echo "  4) 浏览器访问 http://服务器IP:8080/$APP_NAME/ ，首次会引导创建管理员"
+echo "  3) 验证：curl -s http://127.0.0.1:${PORT_HINT}/$APP_NAME/api/health"
+echo "  4) 浏览器访问 http://服务器IP:${PORT_HINT}/$APP_NAME/ ，首次会引导创建管理员"
 echo "     （原 webapps/ROOT 未改动；若想用根路径访问，可把 xfbiderjc.war 改名为 ROOT.war 重启，路径同样可用）"
 echo
 

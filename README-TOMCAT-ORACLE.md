@@ -27,7 +27,7 @@ personal-ledger-tomcat-oracle-1.5.1/
 └── CHANGELOG.md
 ```
 
-> **部署上下文为 `/xfbiderjc/`**：`install.sh` 把 WAR 部署为 `webapps/xfbiderjc.war`，访问地址 `http://服务器IP:8080/xfbiderjc/`；前端资源与接口在 WAR 内已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此改成 `ROOT.war` 或其他名字部署同样可用。原有的 `webapps/ROOT` 不会被改动。
+> **部署上下文为 `/xfbiderjc/`**：`install.sh` 把 WAR 部署为 `webapps/xfbiderjc.war`，访问地址 `http://服务器IP:8888/xfbiderjc/`；前端资源与接口在 WAR 内已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此改成 `ROOT.war` 或其他名字部署同样可用。原有的 `webapps/ROOT` 不会被改动。
 >
 > SQL 脚本（建用户/建表）已执行过的话，`install.sh` 不会重复执行或复制 SQL，只负责部署 WAR 与配置。
 
@@ -139,6 +139,7 @@ sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 - 旧的 `webapps/xfbiderjc`、`xfbiderjc.war` 会备份到 `$CATALINA_BASE/webapps-backup/<时间戳>/`（该目录不可写时改存到 `~/personal-ledger-webapps-backup/`）；原 `webapps/ROOT` 不动。
 - 不再复制 `sql/`、也不打印数据库初始化步骤（SQL 需事先在数据库执行；安装脚本只部署 WAR 和配置）。
 - 默认不重启 Tomcat；追加 `--restart` 参数会调用 `shutdown.sh` / `startup.sh` 重启。
+- **端口**：脚本会把 `${catalina.base}/conf/server.xml` 中第一个 `<Connector>`（HTTP）的端口改为 **8888**（改前备份为 `server.xml.bak.<时间戳>`）；可用 `TOMCAT_PORT=8080` 指定其他端口，`TOMCAT_PORT=keep` 跳过不修改。需重启 Tomcat 生效，防火墙放行 8888。
 
 脚本完成后编辑配置（路径以脚本实际输出为准）：
 
@@ -182,12 +183,12 @@ sudo chmod 640 /opt/tomcat/conf/personal-ledger.properties
 验证：
 
 ```bash
-curl -s http://127.0.0.1:8080/xfbiderjc/api/health
+curl -s http://127.0.0.1:8888/xfbiderjc/api/health
 ```
 
 正常应返回 `"ok":true`、`"version":"1.5.1"`、`"db":{"ok":true, "schemaVersion":"3", ...}`。
 
-浏览器访问 `http://服务器IP:8080/xfbiderjc/`，首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。
+浏览器访问 `http://服务器IP:8888/xfbiderjc/`，首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。
 
 ### 手动部署（不用 install.sh）
 
@@ -225,27 +226,35 @@ sudo nano /opt/tomcat/conf/Catalina/localhost/xfbiderjc.xml   # 修改 url / use
 
 ## 六、端口与防火墙（无需 Nginx）
 
-Tomcat 默认监听 **8080**。直接对外用 8080，或改成 80 端口：
+Tomcat HTTP 连接器端口由 `install.sh` 自动调整为 **8888**：它把 `${catalina.base}/conf/server.xml` 中第一个 `<Connector>` 的 `port` 改为 8888，修改前自动备份为 `server.xml.bak.<时间戳>`，重启 Tomcat 后生效。可用环境变量覆盖：`TOMCAT_PORT=8080`（改成别的端口）或 `TOMCAT_PORT=keep`（不改 server.xml，保持原端口）。
+
+手动修改方法（脚本已自动处理时无需执行）：
 
 ```bash
-# 修改 server.xml 里的 Connector port
-sudo sed -i 's/<Connector port="8080"/<Connector port="80"/' /opt/tomcat/conf/server.xml
-# 80 端口在 Linux 上绑定需要 root 或授权：可以让 Tomcat 以 root 启动（不推荐），
-# 或用 authbind / setcap：
-#   sudo setcap 'cap_net_bind_service=+ep' $(readlink -f $(which java))
-#   （注意：setcap 给 java 绑定低端口会影响整台机器所有 java，按需使用）
-# 更稳妥的做法：继续用 8080，防火墙只开放业务端口；或前面保留 80→8080 的端口转发：
-#   sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 8080
+# 标准 server.xml 的 HTTP Connector 形如 <Connector port="8080" protocol="HTTP/1.1"
+# 把端口改成 8888（原端口不是 8080 时把左边也换成实际值）
+sed -i 's/<Connector port="8080"/<Connector port="8888"/' /opt/tomcat/conf/server.xml
+grep -n '<Connector' /opt/tomcat/conf/server.xml
+# 确认只改了 HTTP Connector（protocol="HTTP/1.1"），AJP 的 8009 等其他 Connector 不动
 ```
 
-防火墙：
+如需改用 **80** 端口：同法把 `8888` 改成 `80` 后重启。80 端口在 Linux 上绑定需要特权：可以让 Tomcat 以 root 启动（不推荐），或用 authbind / setcap：
 
 ```bash
-# Ubuntu ufw（以 8080 为例）
-sudo ufw allow 8080/tcp
+#   sudo setcap 'cap_net_bind_service=+ep' $(readlink -f $(which java))
+#   （注意：setcap 给 java 绑定低端口会影响整台机器所有 java，按需使用）
+# 更稳妥的做法：继续用 8888，防火墙只开放业务端口；或用端口转发 80→8888：
+#   sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 8888
+```
+
+防火墙（放行 8888）：
+
+```bash
+# Ubuntu ufw
+sudo ufw allow 8888/tcp
 
 # RHEL / Rocky / Alma firewalld
-sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload
+sudo firewall-cmd --permanent --add-port=8888/tcp && sudo firewall-cmd --reload
 ```
 
 **Oracle 1521 不要对公网开放**，只允许 Tomcat 所在主机访问即可。
@@ -304,7 +313,7 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 
 | 现象 | 排查 |
 |---|---|
-| 访问 `/` 404 或样式/接口丢失 | 应用部署在 `/xfbiderjc/` 上下文（`webapps/xfbiderjc.war`），请访问 `http://服务器IP:8080/xfbiderjc/`；只有把 WAR 改名为 `ROOT.war` 才走根路径。若 `/xfbiderjc/` 能开但样式 404，说明用的是旧 WAR，请换本包 `xfbiderjc.war`（资源已改相对路径） |
+| 访问 `/` 404 或样式/接口丢失 | 应用部署在 `/xfbiderjc/` 上下文（`webapps/xfbiderjc.war`），请访问 `http://服务器IP:8888/xfbiderjc/`；只有把 WAR 改名为 `ROOT.war` 才走根路径。若 `/xfbiderjc/` 能开但样式 404，说明用的是旧 WAR，请换本包 `xfbiderjc.war`（资源已改相对路径） |
 | 启动报 `ClassNotFoundException: javax.servlet.http.HttpServlet` 或 `NoClassDefFoundError: javax/servlet/...` | 用了 Tomcat 10/11；请换 **Tomcat 9.x** |
 | `/xfbiderjc/api/health` 503，`无法连接 Oracle` | 检查 Oracle 监听（`lsnrctl status`）、`db.url` 主机/端口/服务名；用 `tnsping` 或 `sqlplus ledger/密码@//127.0.0.1:1521/ORCLPDB1` 验证 |
 | `/xfbiderjc/api/health` 503，`数据表不存在` | 没有以 `ledger` 用户执行 `sql/oracle-schema.sql`，或表建在了别的 schema；确认 `SELECT TABLE_NAME FROM USER_TABLES` 在 `LEDGER` 下有 7 张表 |
