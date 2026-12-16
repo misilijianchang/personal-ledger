@@ -2,7 +2,7 @@
 # ---------------------------------------------------------------------------
 # 构建 Tomcat WAR（Java 8 编译，无 Maven 依赖）
 # 用法（在项目根目录或任意目录）：bash tomcat/build.sh
-# 产物：dist/tomcat/personal-ledger.war
+# 产物：dist/tomcat/xfbiderjc.war（WAR 内资源与接口按相对路径适配，可部署为任意上下文，如 /xfbiderjc/）
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -14,7 +14,7 @@ LIB_DIR="tomcat/lib"
 BUILD_DIR=".workbuddy/tmp/jbuild"
 WAR_DIR="$BUILD_DIR/war"
 OUT_DIR="dist/tomcat"
-WAR_FILE="$OUT_DIR/personal-ledger.war"
+WAR_FILE="$OUT_DIR/xfbiderjc.war"
 
 SERVLET_JAR="$LIB_DIR/javax.servlet-api-4.0.1.jar"
 OJDCB_JAR="$LIB_DIR/ojdbc8-19.3.0.0.jar"
@@ -68,6 +68,23 @@ for f in "$WAR_DIR/index.html" "$WAR_DIR/assets/js/app.js" "$WAR_DIR/assets/js/b
       "$f"
   fi
 done
+
+# 支持子路径上下文部署（如 /xfbiderjc/）：把 WAR 内前端的绝对路径改为相对路径
+echo "[build] 适配非根上下文路径（WAR 内相对路径）"
+sed -i \
+  -e 's#="/assets/#="assets/#g' \
+  -e 's#href="/manifest.webmanifest"#href="manifest.webmanifest"#g' \
+  "$WAR_DIR/index.html"
+sed -i "s#fetch('/api' + path#fetch('api' + path#" "$WAR_DIR/assets/js/app.js"
+sed -i "s#fetch('/api/health'#fetch('api/health'#" "$WAR_DIR/assets/js/boot.js"
+if [ -f "$WAR_DIR/manifest.webmanifest" ]; then
+  sed -i \
+    -e 's#"id": "/"#"id": "./"#' \
+    -e 's#"start_url": "/"#"start_url": "./"#' \
+    -e 's#"scope": "/"#"scope": "./"#' \
+    -e 's#"src": "/assets/icons/#"src": "assets/icons/#g' \
+    "$WAR_DIR/manifest.webmanifest"
+fi
 
 echo "[build] 打包 Oracle JDBC 驱动"
 cp "$OJDCB_JAR" "$WAR_DIR/WEB-INF/lib/ojdbc8.jar"

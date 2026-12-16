@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   可选的 Tomcat JNDI 数据源配置（推荐生产使用，带连接池）
-  放置位置：${catalina.base}/conf/Catalina/localhost/ROOT.xml
+  放置位置：${catalina.base}/conf/Catalina/localhost/xfbiderjc.xml（文件名必须与部署的 WAR 名 xfbiderjc.war 一致）
   使用前：
     1. 把 ojdbc8.jar 复制到 ${catalina.home}/lib/
     2. 修改下面的 url / username / password

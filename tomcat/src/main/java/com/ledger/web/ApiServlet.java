@@ -232,10 +232,15 @@ public class ApiServlet extends HttpServlet {
         return m;
     }
 
+    private String cookiePath(Ctx c) {
+        String cp = c.req.getContextPath();
+        return (cp == null || cp.isEmpty()) ? "/" : cp + "/";
+    }
+
     private void setSessionCookie(Ctx c, SessionInfo s) {
         StringBuilder sb = new StringBuilder();
         sb.append(AppConfig.cookieName()).append('=').append(s.token)
-                .append("; Path=/; HttpOnly; SameSite=Lax");
+                .append("; Path=").append(cookiePath(c)).append("; HttpOnly; SameSite=Lax");
         if (AppConfig.secureCookie()) sb.append("; Secure");
         if (s.maxAgeMs != null) sb.append("; Max-Age=").append(s.maxAgeMs / 1000L);
         c.resp.addHeader("Set-Cookie", sb.toString());
@@ -243,7 +248,7 @@ public class ApiServlet extends HttpServlet {
 
     private void clearSessionCookie(Ctx c) {
         StringBuilder sb = new StringBuilder();
-        sb.append(AppConfig.cookieName()).append("=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+        sb.append(AppConfig.cookieName()).append("=; Path=").append(cookiePath(c)).append("; Max-Age=0; HttpOnly; SameSite=Lax");
         if (AppConfig.secureCookie()) sb.append("; Secure");
         c.resp.addHeader("Set-Cookie", sb.toString());
     }

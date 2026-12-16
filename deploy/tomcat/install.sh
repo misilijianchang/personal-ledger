@@ -8,28 +8,34 @@
 # 也可以用 root 执行（脚本会把生成的配置交给 Tomcat 属主）：
 #   sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 #
+# 部署目标：webapps/xfbiderjc.war（上下文路径 /xfbiderjc/）
+#   访问地址：http://服务器IP:8080/xfbiderjc/
+#   已有的 ROOT 应用不会被改动或删除。
+#   注：SQL 脚本（建用户/建表）需事先在数据库执行，本脚本不涉及数据库操作。
+#
 # 可选环境变量：
 #   CATALINA_HOME   Tomcat 安装目录（未设置时自动探测 /opt/tomcat、/usr/local/tomcat 等）
 #   CATALINA_BASE   默认等于 CATALINA_HOME（发行版包安装时可能是 /var/lib/tomcat9）
-#   LEDGER_HOME     SQL/文档存放目录；root 运行默认 /opt/personal-ledger，
+#   LEDGER_HOME     说明文档存放目录；root 运行默认 /opt/personal-ledger，
 #                   非 root 运行默认 $CATALINA_BASE/personal-ledger
 #
-# 做四件事：
-#   1. 把 SQL、说明文档复制到 $LEDGER_HOME
-#   2. 把 personal-ledger.war 部署为 ROOT.war（应用必须挂在根上下文，前端使用 /api、/assets 绝对路径）
-#   3. 如不存在则生成 ${catalina.base}/conf/personal-ledger.properties（保留已有配置）
-#   4. 复制 ojdbc8.jar 到 Tomcat lib（JNDI 连接池可选；WAR 已内置驱动，直连模式不需要）
+# 做三件事：
+#   1. 把 WAR 部署为 $CATALINA_BASE/webapps/xfbiderjc.war（旧 xfbiderjc 先备份）
+#   2. 如不存在则生成 ${catalina.base}/conf/personal-ledger.properties（保留已有配置）
+#   3. 复制 ojdbc8.jar 到 Tomcat lib（JNDI 连接池可选；WAR 已内置驱动，直连模式不需要）
 #
 # 安装前检查：当前用户对 $CATALINA_BASE/webapps 是否有写权限。
 # 若 Tomcat 以 tomcat 用户运行而你是 root/其他用户，请这样执行：
-#   sudo -u tomcat -H bash deploy/tomcat/install.sh        # 或 chown 后直接跑
+#   sudo -u tomcat -H bash deploy/tomcat/install.sh
 # 默认不重启 Tomcat；加 --restart 参数可调用 shutdown.sh / startup.sh 重启。
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
-WAR_SRC="$SRC_DIR/personal-ledger.war"
+APP_NAME="xfbiderjc"
+WAR_SRC="$SRC_DIR/$APP_NAME.war"
+[ -f "$WAR_SRC" ] || WAR_SRC="$SRC_DIR/personal-ledger.war"
 
 say()  { printf '\033[1;36m[install]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[install]\033[0m %s\n' "$*" >&2; }
@@ -38,7 +44,6 @@ die()  { printf '\033[1;31m[install]\033[0m %s\n' "$*" >&2; exit 1; }
 IS_ROOT=0
 [ "${EUID:-$(id -u)}" -eq 0 ] && IS_ROOT=1
 RUN_USER="$(id -un)"
-RUN_GROUP="$(id -gn 2>/dev/null || echo "$RUN_USER")"
 
 # ---------- 1. 定位 Tomcat 目录 ----------
 TOMCAT_BASE="${CATALINA_BASE:-${CATALINA_HOME:-}}"
@@ -59,7 +64,7 @@ if [ -z "${CATALINA_HOME:-}" ] && [ "$TOMCAT_BASE" = "/var/lib/tomcat9" ] && [ -
   TOMCAT_HOME=/usr/share/tomcat9
 fi
 
-[ -f "$WAR_SRC" ] || die "找不到 $WAR_SRC，请在解压后的部署包根目录执行"
+[ -f "$WAR_SRC" ] || die "找不到 $SRC_DIR/$APP_NAME.war（或 personal-ledger.war），请在解压后的部署包根目录执行"
 
 # 配置目录（Java 端固定读取 ${catalina.base}/conf/personal-ledger.properties）
 CONF_DIR="$TOMCAT_BASE/conf"
@@ -82,26 +87,21 @@ if [ ! -w "$TOMCAT_BASE/webapps" ]; then
   die "当前用户 $RUN_USER 对 $TOMCAT_BASE/webapps 没有写权限。请用 Tomcat 的运行用户执行（例如：sudo -u tomcat -H bash deploy/tomcat/install.sh），或以 root 执行。"
 fi
 
-# ---------- 3. 复制 SQL 与说明文档 ----------
-if mkdir -p "$APP_HOME/sql" "$APP_HOME/deploy" 2>/dev/null && [ -w "$APP_HOME" ]; then
+# ---------- 3. 复制说明文档（SQL 已在数据库执行过，此处不再复制 sql/） ----------
+if mkdir -p "$APP_HOME/deploy" 2>/dev/null && [ -w "$APP_HOME" ]; then
   if [ "$SRC_DIR" != "$APP_HOME" ]; then
-    if ls "$SRC_DIR"/sql/oracle-*.sql >/dev/null 2>&1; then
-      cp "$SRC_DIR"/sql/oracle-*.sql "$APP_HOME/sql/"
-    else
-      cp "$SRC_DIR"/sql/*.sql "$APP_HOME/sql/"
-    fi
     [ -f "$SRC_DIR/README-TOMCAT-ORACLE.md" ] && cp "$SRC_DIR/README-TOMCAT-ORACLE.md" "$APP_HOME/"
     [ -f "$SRC_DIR/CHANGELOG.md" ] && cp "$SRC_DIR/CHANGELOG.md" "$APP_HOME/"
     cp "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR"/*.example "$APP_HOME/deploy/"
     chmod +x "$APP_HOME/deploy/"*.sh
   fi
-  say "已复制 SQL 与说明文档到 $APP_HOME"
+  say "已复制说明文档到 $APP_HOME"
 else
-  warn "当前用户 $RUN_USER 无法写入文档目录 $APP_HOME，跳过复制（不影响本次部署；可在部署包目录里查看 SQL 与文档，或用 LEDGER_HOME=/可写目录 重跑）"
+  warn "当前用户 $RUN_USER 无法写入文档目录 $APP_HOME，跳过复制（不影响本次部署）"
 fi
 
-# ---------- 4. 部署 WAR 为 ROOT.war ----------
-say "部署 WAR 为 ROOT.war（根上下文）"
+# ---------- 4. 部署 WAR 为 xfbiderjc.war ----------
+say "部署 WAR 为 $APP_NAME.war（上下文路径 /$APP_NAME/）"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_ROOT="$TOMCAT_BASE/webapps-backup"
 if ! mkdir -p "$BACKUP_ROOT/$STAMP" 2>/dev/null; then
@@ -110,17 +110,17 @@ if ! mkdir -p "$BACKUP_ROOT/$STAMP" 2>/dev/null; then
   mkdir -p "$BACKUP_ROOT/$STAMP" || die "无法创建备份目录 $BACKUP_ROOT/$STAMP"
 fi
 BACKUP_DIR="$BACKUP_ROOT/$STAMP"
-if [ -d "$TOMCAT_BASE/webapps/ROOT" ]; then
-  mv "$TOMCAT_BASE/webapps/ROOT" "$BACKUP_DIR/ROOT.exploded"
-  say "已备份原有 ROOT 应用到 $BACKUP_DIR/ROOT.exploded"
+if [ -d "$TOMCAT_BASE/webapps/$APP_NAME" ]; then
+  mv "$TOMCAT_BASE/webapps/$APP_NAME" "$BACKUP_DIR/$APP_NAME.exploded"
+  say "已备份原有 $APP_NAME 解压目录到 $BACKUP_DIR/$APP_NAME.exploded"
 fi
-if [ -f "$TOMCAT_BASE/webapps/ROOT.war" ]; then
-  mv "$TOMCAT_BASE/webapps/ROOT.war" "$BACKUP_DIR/ROOT.war"
-  say "已备份原有 ROOT.war 到 $BACKUP_DIR/ROOT.war"
+if [ -f "$TOMCAT_BASE/webapps/$APP_NAME.war" ]; then
+  mv "$TOMCAT_BASE/webapps/$APP_NAME.war" "$BACKUP_DIR/$APP_NAME.war"
+  say "已备份原有 $APP_NAME.war 到 $BACKUP_DIR/$APP_NAME.war"
 fi
-cp "$WAR_SRC" "$TOMCAT_BASE/webapps/ROOT.war"
-chmod 644 "$TOMCAT_BASE/webapps/ROOT.war"
-say "已部署 $TOMCAT_BASE/webapps/ROOT.war"
+cp "$WAR_SRC" "$TOMCAT_BASE/webapps/$APP_NAME.war"
+chmod 644 "$TOMCAT_BASE/webapps/$APP_NAME.war"
+say "已部署 $TOMCAT_BASE/webapps/$APP_NAME.war"
 
 # ---------- 5. 生成/保留配置文件 ----------
 CONF_READY=1
@@ -186,20 +186,18 @@ fi
 
 echo
 say "部署完成。接下来："
-echo "  1) 初始化 Oracle（详见部署包内 README-TOMCAT-ORACLE.md，SQL 位于部署包 sql/ 或可写时的 $APP_HOME/sql/）："
-echo "       以 SYSDBA 执行 sql/oracle-create-user.sql（先改密码）"
-echo "       以 ledger 用户执行 sql/oracle-schema.sql"
 if [ "$CONF_READY" -eq 1 ]; then
-  echo "  2) 编辑配置：$CONF_FILE（db.password 与 SQL 中一致）"
+  echo "  1) 编辑配置：$CONF_FILE（db.password 与 oracle-create-user.sql 中一致）"
   echo "       vi $CONF_FILE"
 else
-  echo "  2) 配置尚未生成，请按上面提示由管理员创建 $CONF_DIR/personal-ledger.properties"
+  echo "  1) 配置尚未生成，请按上面提示由管理员创建 $CONF_DIR/personal-ledger.properties"
 fi
-echo "  3) 重启 Tomcat（以 Tomcat 运行用户执行，无需 sudo）："
+echo "  2) 重启 Tomcat（以 Tomcat 运行用户执行，无需 sudo）："
 echo "       $TOMCAT_BASE/bin/shutdown.sh ; sleep 2 ; $TOMCAT_BASE/bin/startup.sh"
 echo "     （若为 systemd 管理：systemctl restart tomcat / tomcat9，或由管理员执行）"
-echo "  4) 验证：curl http://127.0.0.1:8080/api/health"
-echo "  5) 浏览器访问 http://服务器IP:8080/ ，首次会引导创建管理员"
+echo "  3) 验证：curl http://127.0.0.1:8080/$APP_NAME/api/health"
+echo "  4) 浏览器访问 http://服务器IP:8080/$APP_NAME/ ，首次会引导创建管理员"
+echo "     （原 webapps/ROOT 未改动；若想用根路径访问，可把 xfbiderjc.war 改名为 ROOT.war 重启，路径同样可用）"
 echo
 
 # ---------- 7. 可选重启 ----------

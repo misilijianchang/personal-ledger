@@ -11,7 +11,7 @@
 
 ```
 personal-ledger-tomcat-oracle-1.5.1/
-├── personal-ledger.war                  # 可直接部署的 WAR（含前端、Java 后端、ojdbc8）
+├── xfbiderjc.war                        # 可直接部署的 WAR（含前端、Java 后端、ojdbc8）；上下文路径 /xfbiderjc/
 ├── lib/ojdbc8.jar                       # Oracle JDBC 驱动副本（配置 JNDI 连接池时用到）
 ├── lib/ojdbc6-11.2.0.4.jar              # 备用驱动：仅当老版本 11g 与 ojdbc8 不兼容时替换使用
 ├── sql/
@@ -19,15 +19,17 @@ personal-ledger-tomcat-oracle-1.5.1/
 │   ├── oracle-schema.sql                # 以 ledger 执行：建 7 张表与索引、写入结构版本
 │   └── oracle-drop.sql                  # 清空重建时使用（危险，会删数据）
 ├── deploy/tomcat/
-│   ├── install.sh                       # 安装脚本：部署 ROOT.war、生成配置
+│   ├── install.sh                       # 安装脚本：部署 xfbiderjc.war、生成配置（不涉及数据库/SQL）
 │   ├── personal-ledger.properties.example  # 数据库连接等配置模板
-│   ├── ROOT.xml.example                 # 可选：Tomcat JNDI 连接池配置示例
+│   ├── xfbiderjc.xml.example            # 可选：Tomcat JNDI 连接池配置示例（放到 conf/Catalina/localhost/xfbiderjc.xml）
 │   └── backup-oracle.sh                 # 可选：expdp 逻辑备份示例
 ├── README-TOMCAT-ORACLE.md              # 本文件
 └── CHANGELOG.md
 ```
 
-> **必须部署为根上下文（ROOT.war）**：前端使用 `/api/...`、`/assets/...` 绝对路径，只有根上下文能直接访问；`install.sh` 已按 ROOT.war 处理（会备份原 ROOT 应用）。
+> **部署上下文为 `/xfbiderjc/`**：`install.sh` 把 WAR 部署为 `webapps/xfbiderjc.war`，访问地址 `http://服务器IP:8080/xfbiderjc/`；前端资源与接口在 WAR 内已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此改成 `ROOT.war` 或其他名字部署同样可用。原有的 `webapps/ROOT` 不会被改动。
+>
+> SQL 脚本（建用户/建表）已执行过的话，`install.sh` 不会重复执行或复制 SQL，只负责部署 WAR 与配置。
 
 ## 二、环境要求
 
@@ -134,7 +136,8 @@ sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 - SQL/说明文档默认复制到 `$CATALINA_BASE/personal-ledger`（非 root 时，例如 `/opt/tomcat/personal-ledger`；root 时为 `/opt/personal-ledger`），可用 `LEDGER_HOME=/可写目录` 覆盖；目录不可写时跳过复制，不影响部署。
 - 配置文件默认生成在 `$CATALINA_BASE/conf/personal-ledger.properties`。如果 `conf` 目录不可写（如发行版包安装时属 root）：脚本会改写到 `$CATALINA_BASE/personal-ledger.properties`，并自动在 `$CATALINA_BASE/bin/setenv.sh` 追加 `-Dledger.config=该文件`；若 `bin` 也不可写，按脚本提示由管理员在启动参数中加上 `-Dledger.config=...`。
 - `lib/ojdbc8.jar` 仅在 `$CATALINA_HOME/lib` 可写且尚无该文件时复制；不可写会跳过（WAR 内已自带驱动，直连模式不受影响；日后用 JNDI 连接池时由管理员手动复制）。
-- 旧 `webapps/ROOT`、`ROOT.war` 会备份到 `$CATALINA_BASE/webapps-backup/<时间戳>/`（该目录不可写时改存到 `~/personal-ledger-webapps-backup/`）。
+- 旧的 `webapps/xfbiderjc`、`xfbiderjc.war` 会备份到 `$CATALINA_BASE/webapps-backup/<时间戳>/`（该目录不可写时改存到 `~/personal-ledger-webapps-backup/`）；原 `webapps/ROOT` 不动。
+- 不再复制 `sql/`、也不打印数据库初始化步骤（SQL 需事先在数据库执行；安装脚本只部署 WAR 和配置）。
 - 默认不重启 Tomcat；追加 `--restart` 参数会调用 `shutdown.sh` / `startup.sh` 重启。
 
 脚本完成后编辑配置（路径以脚本实际输出为准）：
@@ -179,23 +182,25 @@ sudo chmod 640 /opt/tomcat/conf/personal-ledger.properties
 验证：
 
 ```bash
-curl -s http://127.0.0.1:8080/api/health
+curl -s http://127.0.0.1:8080/xfbiderjc/api/health
 ```
 
 正常应返回 `"ok":true`、`"version":"1.5.1"`、`"db":{"ok":true, "schemaVersion":"3", ...}`。
 
-浏览器访问 `http://服务器IP:8080/`，首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。
+浏览器访问 `http://服务器IP:8080/xfbiderjc/`，首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。
 
 ### 手动部署（不用 install.sh）
 
 ```bash
-# 1. 部署 WAR 为 ROOT（如已有 ROOT 先备份/移走）
-sudo mv /opt/tomcat/webapps/ROOT /opt/tomcat/webapps/ROOT.bak   # 如存在
-sudo cp personal-ledger.war /opt/tomcat/webapps/ROOT.war
+# 1. 部署 WAR 为 xfbiderjc.war（上下文 /xfbiderjc/；同名的旧应用先备份/移走）
+sudo cp xfbiderjc.war /opt/tomcat/webapps/xfbiderjc.war
 # 2. 配置
 sudo cp deploy/tomcat/personal-ledger.properties.example /opt/tomcat/conf/personal-ledger.properties
 sudo nano /opt/tomcat/conf/personal-ledger.properties
-# 3. 重启 Tomcat
+#    若 Tomcat 不是以 root 运行，把配置交给 Tomcat 属主：
+#    sudo chown $(stat -c '%U:%G' /opt/tomcat/webapps) /opt/tomcat/conf/personal-ledger.properties
+# 3. 重启 Tomcat（用 Tomcat 运行用户）
+/opt/tomcat/bin/shutdown.sh; sleep 2; /opt/tomcat/bin/startup.sh
 ```
 
 ## 五、可选：使用 Tomcat JNDI 连接池（推荐生产）
@@ -206,17 +211,17 @@ sudo nano /opt/tomcat/conf/personal-ledger.properties
 # 1. ojdbc8 放到 Tomcat lib（install.sh 已自动复制；手动部署时复制 lib/ojdbc8.jar）
 sudo cp lib/ojdbc8.jar /opt/tomcat/lib/
 
-# 2. 写 context 文件（参考 deploy/tomcat/ROOT.xml.example）
+# 2. 写 context 文件（参考 deploy/tomcat/xfbiderjc.xml.example；文件名要与 xfbiderjc.war 一致）
 sudo mkdir -p /opt/tomcat/conf/Catalina/localhost
-sudo cp deploy/tomcat/ROOT.xml.example /opt/tomcat/conf/Catalina/localhost/ROOT.xml
-sudo nano /opt/tomcat/conf/Catalina/localhost/ROOT.xml   # 修改 url / username / password
+sudo cp deploy/tomcat/xfbiderjc.xml.example /opt/tomcat/conf/Catalina/localhost/xfbiderjc.xml
+sudo nano /opt/tomcat/conf/Catalina/localhost/xfbiderjc.xml   # 修改 url / username / password
 
 # 3. 重启 Tomcat
 ```
 
 应用启动时会优先查找 `java:comp/env/jdbc/personalLedger`，找到即使用连接池；未配置则回退读取 `conf/personal-ledger.properties` 直连。使用 JNDI 后 `personal-ledger.properties` 里的 `db.*` 可以留空或忽略。
 
-如果 `ROOT.xml` 配置了但启动日志提示找不到数据源，检查：驱动是否在 `$CATALINA_HOME/lib/ojdbc8.jar`、`factory` 属性是否与 Tomcat 版本匹配（Tomcat 9 自带 `tomcat-jdbc` 与 `tomcat-dbcp`）、以及 Tomcat 日志 `logs/catalina.out`。
+如果 `xfbiderjc.xml` 配置了但启动日志提示找不到数据源，检查：文件名是否与 WAR 名一致（`conf/Catalina/localhost/xfbiderjc.xml`）、驱动是否在 `$CATALINA_HOME/lib/ojdbc8.jar`、`factory` 属性是否与 Tomcat 版本匹配（Tomcat 9 自带 `tomcat-jdbc` 与 `tomcat-dbcp`）、以及 Tomcat 日志 `logs/catalina.out`。
 
 ## 六、端口与防火墙（无需 Nginx）
 
@@ -299,10 +304,10 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 
 | 现象 | 排查 |
 |---|---|
-| 访问 `/` 404 或样式/接口丢失 | WAR 必须部署为根上下文 `ROOT.war`，不能放在 `/personal-ledger` 子路径 |
+| 访问 `/` 404 或样式/接口丢失 | 应用部署在 `/xfbiderjc/` 上下文（`webapps/xfbiderjc.war`），请访问 `http://服务器IP:8080/xfbiderjc/`；只有把 WAR 改名为 `ROOT.war` 才走根路径。若 `/xfbiderjc/` 能开但样式 404，说明用的是旧 WAR，请换本包 `xfbiderjc.war`（资源已改相对路径） |
 | 启动报 `ClassNotFoundException: javax.servlet.http.HttpServlet` 或 `NoClassDefFoundError: javax/servlet/...` | 用了 Tomcat 10/11；请换 **Tomcat 9.x** |
-| `/api/health` 503，`无法连接 Oracle` | 检查 Oracle 监听（`lsnrctl status`）、`db.url` 主机/端口/服务名；用 `tnsping` 或 `sqlplus ledger/密码@//127.0.0.1:1521/ORCLPDB1` 验证 |
-| `/api/health` 503，`数据表不存在` | 没有以 `ledger` 用户执行 `sql/oracle-schema.sql`，或表建在了别的 schema；确认 `SELECT TABLE_NAME FROM USER_TABLES` 在 `LEDGER` 下有 7 张表 |
+| `/xfbiderjc/api/health` 503，`无法连接 Oracle` | 检查 Oracle 监听（`lsnrctl status`）、`db.url` 主机/端口/服务名；用 `tnsping` 或 `sqlplus ledger/密码@//127.0.0.1:1521/ORCLPDB1` 验证 |
+| `/xfbiderjc/api/health` 503，`数据表不存在` | 没有以 `ledger` 用户执行 `sql/oracle-schema.sql`，或表建在了别的 schema；确认 `SELECT TABLE_NAME FROM USER_TABLES` 在 `LEDGER` 下有 7 张表 |
 | 报 `ORA-01950: 对表空间 'LEDGER_DATA' 无权限`（旧版脚本报 `'USERS'`） | 应用用户 `ledger` 没有 `LEDGER_DATA` 表空间配额（建用户时未授权限，或当前登录的不是 SYSDBA 无法分配配额）。以 **SYSDBA** 执行 `ALTER USER ledger DEFAULT TABLESPACE LEDGER_DATA QUOTA UNLIMITED ON LEDGER_DATA;`，确认 `SELECT tablespace_name, max_bytes FROM user_ts_quotas;`（以 ledger 登录）有 `LEDGER_DATA` 行后，再以 ledger 重跑 `oracle-schema.sql`；在 `oracle-create-user.sql` 的 `CREATE USER` 就报此错时，改用 `sqlplus / as sysdba` 或 `sys/密码@... as sysdba` 执行。若报 `ORA-00959 表空间不存在`，说明库中没有 `LEDGER_DATA`，请 DBA 先建该表空间或把脚本里的表空间名改成实际名称 |
 | `ORA-01017 用户名或密码不正确` | `personal-ledger.properties` 的 `db.user` / `db.password` 与 `oracle-create-user.sql` 不一致；注意密码大小写与引号 |
 | `ORA-12514 服务名不正确` | `db.url` 里的 `ORCLPDB1` 换成实际 PDB 服务名（`lsnrctl status` 查看） |
@@ -324,11 +329,11 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 ```bash
 cd /tmp && rm -rf warfix && mkdir warfix && cd warfix
 PKG=/解压后的personal-ledger-tomcat-oracle-1.5.1   # 改成你的实际解压目录
-jar xf "$PKG/personal-ledger.war"
+jar xf "$PKG/xfbiderjc.war"
 cp "$PKG/lib/ojdbc6-11.2.0.4.jar" WEB-INF/lib/ojdbc8.jar   # 文件名保持 ojdbc8.jar，内容换成 ojdbc6 驱动
-jar cf /tmp/ROOT.war .
-sudo cp /tmp/ROOT.war /opt/tomcat/webapps/ROOT.war
-sudo /opt/tomcat/bin/shutdown.sh; sudo /opt/tomcat/bin/startup.sh
+jar cf /tmp/xfbiderjc.war .
+cp /tmp/xfbiderjc.war /opt/tomcat/webapps/xfbiderjc.war     # 用 Tomcat 运行用户执行（需可写 webapps）
+/opt/tomcat/bin/shutdown.sh; sleep 2; /opt/tomcat/bin/startup.sh
 ```
 
 `WEB-INF/lib/ojdbc8.jar` 只是驱动 jar 的存放位置，文件名不影响驱动加载；确认 Tomcat 的 `lib/` 里也有同一驱动（`install.sh` 复制的那份），避免两份不同版本驱动同时加载。
