@@ -47,18 +47,43 @@ IS_ROOT=0
 RUN_USER="$(id -un)"
 
 # ---------- 1. 定位 Tomcat 目录 ----------
+# 判定目录是否像 Tomcat：有 webapps，或同时有 bin/catalina.sh 与 conf
+looks_tomcat() {
+  [ -n "$1" ] && [ -d "$1" ] || return 1
+  [ -d "$1/webapps" ] && return 0
+  [ -f "$1/bin/catalina.sh" ] && [ -d "$1/conf" ] && return 0
+  return 1
+}
+
 TOMCAT_BASE="${CATALINA_BASE:-${CATALINA_HOME:-}}"
 if [ -z "$TOMCAT_BASE" ]; then
   for cand in /opt/tomcat "$HOME/tomcat" /opt/tomcat /usr/local/tomcat /var/lib/tomcat9 /var/lib/tomcat10 "$HOME/tomcat"; do
-    if [ -d "$cand/webapps" ]; then TOMCAT_BASE="$cand"; break; fi
+    if looks_tomcat "$cand"; then TOMCAT_BASE="$cand"; break; fi
   done
   for cand in /opt/apache-tomcat-*; do
-    if [ -d "$cand/webapps" ]; then TOMCAT_BASE="$cand"; break; fi
+    if looks_tomcat "$cand"; then TOMCAT_BASE="$cand"; break; fi
   done
 fi
-[ -n "$TOMCAT_BASE" ] && [ -d "$TOMCAT_BASE/webapps" ] || \
-  die "未找到 Tomcat 目录（$TOMCAT_BASE）。请设置 CATALINA_HOME=/你的/tomcat 后再执行，例如：CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh"
+# 兜底：部署包就解压在 Tomcat 目录下（如 .../tomcat/personal-ledger-tomcat-oracle-1.5.1），向上找 3 层
+if [ -z "$TOMCAT_BASE" ]; then
+  probe="$SRC_DIR"
+  for _ in 1 2 3; do
+    probe="$(dirname "$probe")"
+    if looks_tomcat "$probe"; then TOMCAT_BASE="$probe"; break; fi
+  done
+fi
+[ -n "$TOMCAT_BASE" ] || \
+  die "未找到 Tomcat 目录。请显式指定 CATALINA_HOME 后再执行，例如：CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh"
+[ -d "$TOMCAT_BASE" ] || \
+  die "CATALINA_HOME/CATALINA_BASE 指向的目录不存在：$TOMCAT_BASE"
 TOMCAT_BASE="$(cd "$TOMCAT_BASE" && pwd)"
+if [ ! -d "$TOMCAT_BASE/webapps" ]; then
+  if mkdir -p "$TOMCAT_BASE/webapps" 2>/dev/null; then
+    say "已创建 webapps 目录：$TOMCAT_BASE/webapps"
+  else
+    die "目录 $TOMCAT_BASE 不像 Tomcat（缺少 webapps 且无法创建）。请设置正确的 CATALINA_HOME，例如：CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh"
+  fi
+fi
 TOMCAT_HOME="${CATALINA_HOME:-$TOMCAT_BASE}"
 # Debian/Ubuntu 的 tomcat9 包：CATALINA_BASE=/var/lib/tomcat9，CATALINA_HOME=/usr/share/tomcat9
 if [ -z "${CATALINA_HOME:-}" ] && [ "$TOMCAT_BASE" = "/var/lib/tomcat9" ] && [ -d /usr/share/tomcat9 ]; then
