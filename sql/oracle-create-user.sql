@@ -23,7 +23,7 @@ CREATE USER ledger IDENTIFIED BY "ChangeThis_Ledger_Pwd_2026"
   TEMPORARY TABLESPACE TEMP
   QUOTA UNLIMITED ON USERS;
 
--- 应用运行只需连接、建表、建序列、建视图/触发器（脚本本身不建存储过程）
+-- 应用运行只需连接、建表、建序列、建视图（表结构脚本只用普通 SQL，不用触发器/存储过程）
 GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE, CREATE VIEW, CREATE TRIGGER TO ledger;
 
 -- 如果 oracle-schema.sql 由 DBA 用其他账号导入到 LEDGER 用户下，可启用下面这行（按需取消注释）：

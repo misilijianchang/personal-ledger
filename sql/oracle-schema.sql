@@ -8,8 +8,11 @@
 -- 说明：
 --   - 兼容 Oracle 11g（11.2）及以上（11g / 12c / 18c / 19c / 21c / 23ai 均可）。
 --     11g 不支持 IDENTITY 列（会报 ORA-02000: 缺失 ALWAYS 关键字），
---     因此自增主键统一用「序列 SEQUENCE + BEFORE INSERT 触发器」实现，新旧版本通用。
---   - 在空 schema 下执行一次；若之前执行失败残留了部分表/序列，请先执行 oracle-drop.sql（可重复执行）。
+--     因此自增主键改为「序列 SEQUENCE」实现：APP_USER / CHANGE_LOG 的主键由 Java 端
+--     插入时直接取 APP_USER_SEQ.NEXTVAL / CHANGE_LOG_SEQ.NEXTVAL，不建触发器。
+--   - 全文只有普通 SQL 语句（以分号分隔），没有 PL/SQL 块和 "/" 分隔符，
+--     PL/SQL Developer、DBeaver、Navicat、SQL Developer、sqlplus 都能整段执行。
+--   - 在空 schema 下执行一次；若之前执行失败残留了部分表/序列，请先执行 oracle-drop.sql（提示对象不存在的行忽略即可）。
 --   - 字符长度使用 CHAR 语义，避免中文按字节超长（ORA-12899）。
 --   - JSON（台账快照）与权限存在 CLOB 中，由 Java 应用校验与解析。
 --   - 11g 没有 PDB（多租户）概念；12c+ 若当前在 CDB$ROOT，请先 ALTER SESSION SET CONTAINER = 你的PDB。
@@ -49,16 +52,6 @@ CREATE TABLE app_user (
   CONSTRAINT ck_app_user_status CHECK (status IN ('active', 'disabled'))
 );
 CREATE INDEX idx_app_user_role_status ON app_user (role, status);
-
-CREATE OR REPLACE TRIGGER trg_app_user_bi
-BEFORE INSERT ON app_user
-FOR EACH ROW
-BEGIN
-  IF :NEW.id IS NULL THEN
-    SELECT app_user_seq.NEXTVAL INTO :NEW.id FROM DUAL;
-  END IF;
-END;
-/
 
 /* 登录会话（令牌只存服务端，浏览器仅持有 HttpOnly Cookie） ----------------- */
 CREATE TABLE user_session (
@@ -132,16 +125,6 @@ CREATE TABLE change_log (
   CONSTRAINT pk_change_log PRIMARY KEY (id)
 );
 CREATE INDEX idx_change_user_time ON change_log (user_id, created_at);
-
-CREATE OR REPLACE TRIGGER trg_change_log_bi
-BEFORE INSERT ON change_log
-FOR EACH ROW
-BEGIN
-  IF :NEW.id IS NULL THEN
-    SELECT change_log_seq.NEXTVAL INTO :NEW.id FROM DUAL;
-  END IF;
-END;
-/
 
 /* 结构版本标记 ------------------------------------------------------------- */
 MERGE INTO app_meta t

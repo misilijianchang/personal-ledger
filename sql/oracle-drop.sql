@@ -4,27 +4,18 @@
 --   sqlplus ledger/你的密码@//127.0.0.1:1521/ORCLPDB1
 --   SQL> @oracle-drop.sql
 --
--- 可重复执行：不存在的表/序列会自动跳过，不会因为「对象不存在」中断。
--- 会一并删除序列 APP_USER_SEQ / CHANGE_LOG_SEQ（触发器随表自动删除）。
+-- 说明：全文是普通 DROP 语句，任何客户端都能整段执行（无 PL/SQL 块、无 "/"）。
+-- 若某个对象本来就不存在，会提示 ORA-00942（表或视图不存在）或
+-- ORA-02289（序列不存在），忽略该行继续执行即可。
 -- 兼容 Oracle 11g 及以上。
 -- ---------------------------------------------------------------------------
 
-BEGIN
-  FOR t IN (
-    SELECT table_name
-      FROM user_tables
-     WHERE table_name IN ('CHANGE_LOG', 'CALENDAR_EVENT', 'DOC_ITEM', 'LEDGER_STATE',
-                          'USER_SESSION', 'APP_USER', 'APP_META')
-  ) LOOP
-    EXECUTE IMMEDIATE 'DROP TABLE "' || t.table_name || '" CASCADE CONSTRAINTS';
-  END LOOP;
-
-  FOR s IN (
-    SELECT sequence_name
-      FROM user_sequences
-     WHERE sequence_name IN ('APP_USER_SEQ', 'CHANGE_LOG_SEQ')
-  ) LOOP
-    EXECUTE IMMEDIATE 'DROP SEQUENCE "' || s.sequence_name || '"';
-  END LOOP;
-END;
-/
+DROP TABLE change_log;
+DROP TABLE calendar_event;
+DROP TABLE doc_item;
+DROP TABLE ledger_state;
+DROP TABLE user_session;
+DROP TABLE app_user;
+DROP TABLE app_meta;
+DROP SEQUENCE change_log_seq;
+DROP SEQUENCE app_user_seq;

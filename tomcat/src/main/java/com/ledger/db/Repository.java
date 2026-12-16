@@ -223,8 +223,8 @@ public class Repository {
 
     public long createUser(String username, String displayName, String role, String password, Long createdBy) throws SQLException {
         Passwords.Hashed pwd = Passwords.hashPassword(password == null ? "" : password);
-        String sql = "BEGIN INSERT INTO app_user (USERNAME, DISPLAY_NAME, ROLE, STATUS, CREATED_BY, PWD_ALGO, PWD_SALT, PWD_HASH) " +
-                "VALUES (?, ?, ?, 'active', ?, ?, ?, ?) RETURNING ID INTO ?; END;";
+        String sql = "BEGIN INSERT INTO app_user (ID, USERNAME, DISPLAY_NAME, ROLE, STATUS, CREATED_BY, PWD_ALGO, PWD_SALT, PWD_HASH) " +
+                "VALUES (app_user_seq.NEXTVAL, ?, ?, ?, 'active', ?, ?, ?, ?) RETURNING ID INTO ?; END;";
         try (Connection conn = Database.getConnection();
              java.sql.CallableStatement cs = conn.prepareCall(sql)) {
             cs.setString(1, username);
@@ -687,7 +687,7 @@ public class Repository {
                 }
 
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO change_log (USER_ID, ACTION, DETAIL, IP) VALUES (?, ?, ?, ?)")) {
+                        "INSERT INTO change_log (ID, USER_ID, ACTION, DETAIL, IP) VALUES (change_log_seq.NEXTVAL, ?, ?, ?, ?)")) {
                     ps.setLong(1, userId);
                     ps.setString(2, "state.save");
                     ps.setString(3, ("rev=" + rev + " docs=" + docs.size() + " events=" + events.size()));
@@ -735,7 +735,7 @@ public class Repository {
     }
 
     public void logChange(Long userId, String action, String detail, String ip) {
-        String sql = "INSERT INTO change_log (USER_ID, ACTION, DETAIL, IP) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO change_log (ID, USER_ID, ACTION, DETAIL, IP) VALUES (change_log_seq.NEXTVAL, ?, ?, ?, ?)";
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             if (userId == null) ps.setNull(1, Types.NUMERIC);

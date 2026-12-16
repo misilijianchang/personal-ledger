@@ -35,7 +35,7 @@ personal-ledger-tomcat-oracle-1.5.1/
 |---|---|---|
 | JDK | **JDK 8 或更高** | 推荐 OpenJDK 8 / 11 / 17；WAR 用 Java 8 编译 |
 | Tomcat | **Tomcat 9.x** | 使用 `javax.servlet`（Servlet 4.0）。**不要用 Tomcat 10/11**，它们改成 `jakarta.servlet`，本 WAR 不兼容 |
-| Oracle | **Oracle Database 11g (11.2) 及以上** | 兼容 11g / 12c / 18c / 19c / 21c / 23ai；自增主键改用序列+触发器、Java 端用 `ROWNUM`，不含 12c 专属语法；不支持 MySQL/MariaDB |
+| Oracle | **Oracle Database 11g (11.2) 及以上** | 兼容 11g / 12c / 18c / 19c / 21c / 23ai；主键用序列（Java 端插入时取 `NEXTVAL`）、查询用 `ROWNUM`，不含 12c 专属语法（无 `IDENTITY`、无 `FETCH FIRST`）；不支持 MySQL/MariaDB |
 | 驱动 | `ojdbc8` 19.x | 已包含在 WAR 的 `WEB-INF/lib/ojdbc8.jar`，无需单独安装；若数据库是 11.2.0.4 之前的早期 11g 且驱动报认证/兼容错误，改用包内 `lib/ojdbc6-11.2.0.4.jar`（见排查表） |
 
 本机没有 Tomcat 时：
@@ -82,9 +82,10 @@ sqlplus ledger/你的密码@//127.0.0.1:1521/ORCLPDB1   # 11g 换成你的服务
 SQL> @/opt/personal-ledger/sql/oracle-schema.sql
 ```
 
-脚本会在 `LEDGER` schema 下创建 7 张表（`APP_META`、`APP_USER`、`USER_SESSION`、`LEDGER_STATE`、`DOC_ITEM`、`CALENDAR_EVENT`、`CHANGE_LOG`）、索引，以及 2 个自增序列（`APP_USER_SEQ`、`CHANGE_LOG_SEQ`）和对应 `BEFORE INSERT` 触发器（`TRG_APP_USER_BI`、`TRG_CHANGE_LOG_BI`，用于给 `APP_USER.ID` / `CHANGE_LOG.ID` 自动编号；11g 没有 IDENTITY 列，所以用序列+触发器），并写入 `APP_META.K='schema_version' → '3'`。
+脚本会在 `LEDGER` schema 下创建 7 张表（`APP_META`、`APP_USER`、`USER_SESSION`、`LEDGER_STATE`、`DOC_ITEM`、`CALENDAR_EVENT`、`CHANGE_LOG`）、索引，以及 2 个序列（`APP_USER_SEQ`、`CHANGE_LOG_SEQ`：`APP_USER.ID` / `CHANGE_LOG.ID` 的主键值由 Java 端插入时直接取 `NEXTVAL`，**不用触发器**，因为 11g 不支持 `IDENTITY` 列），并写入 `APP_META.K='schema_version' → '3'`。
 
-> 表、索引、序列、触发器都是普通对象；建好后再执行 `oracle-drop.sql` 会把它们连同数据一起清掉（该脚本可重复执行，不存在的对象自动跳过）。
+> 脚本全文是普通 SQL（只有分号、没有 PL/SQL 块和 `/` 分隔符），PL/SQL Developer、DBeaver、Navicat、SQL Developer、sqlplus 都可以整段执行。
+> 建好后再执行 `oracle-drop.sql` 会把 7 张表、2 个序列连同数据一起清掉（纯 DROP 语句，某行提示 `ORA-00942` / `ORA-02289` 表示该对象本来就不存在，忽略继续即可）。
 
 验证：
 
@@ -293,7 +294,8 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 | 500 报中文乱码 | 确认 WAR 是最新构建（`version.properties`），以及 Tomcat 启动参数 `-Dfile.encoding=UTF-8` |
 | 更新检查失败 | Tomcat 服务器需能访问 `api.github.com`；离线不影响台账功能 |
 | 日期差 8 小时 | 按第七节设置 JVM 时区并重启 Tomcat |
-| 建表报 `ORA-02000: 缺失 ALWAYS 关键字` | 这说明当前 Oracle 是 11g，而旧版建表脚本使用了 12c+ 的 `IDENTITY` 列。请使用本包最新的 `sql/oracle-schema.sql`（已改为序列+触发器），重新部署 WAR 即可；若已残留部分表，先执行 `sql/oracle-drop.sql` 再重跑 |
+| 建表报 `ORA-02000: 缺失 ALWAYS 关键字` | 这说明当前 Oracle 是 11g，而旧版建表脚本使用了 12c+ 的 `IDENTITY` 列。请使用本包最新的 `sql/oracle-schema.sql`（已改为序列实现，无触发器、无 PL/SQL 块），重新部署 WAR 即可；若已残留部分表，先执行 `sql/oracle-drop.sql` 再重跑 |
+| 建表/删表报 `ORA-00900: 无效 SQL 语句` | 旧版脚本含 PL/SQL 触发器块和 `/` 分隔符，在 DBeaver 等客户端整段执行时 `/` 或块内分号会被当成独立语句发给 Oracle。请改用本包最新脚本（纯普通 SQL 语句，无 `/`、无触发器）；执行时整段运行即可 |
 | 建表报 `ORA-00955 名称已由现有对象使用` | 上次建表中途失败留下同名对象（如 `APP_META`）或重复执行；先执行 `sql/oracle-drop.sql` 再重新执行 `sql/oracle-schema.sql` |
 | 启动/健康检查报 `ORA-28040`、`No matching authentication protocol` 或驱动不兼容 | 老版本 11g（低于 11.2.0.4，如 11g XE 11.2.0.2）与 `ojdbc8` 可能不兼容。按下方步骤用包内备用驱动 `lib/ojdbc6-11.2.0.4.jar` 替换 WAR 中的驱动后重新部署 |
 | 忘记管理员密码 | 用 SQL 直接重置：先算出新哈希（或临时新建账户），生产可用 `sqlplus` 操作 `APP_USER`；更简单的方式是保留旧密码或重新创建用户后由其他管理员重置。若只有一个管理员且忘记密码，可清空 `APP_USER`（会级联删除全部台账数据，慎用）后重新初始化 |
