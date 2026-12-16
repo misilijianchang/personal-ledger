@@ -322,6 +322,7 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 | `ORA-12514 服务名不正确` | `db.url` 里的 `ORCLPDB1` 换成实际 PDB 服务名（`lsnrctl status` 查看） |
 | 页面能开但登录后马上掉线 | 用 HTTP 访问却设置了 `session.secure=true`；改回 `false` 重启 |
 | 配置文件不生效 | 文件应在 `${catalina.base}/conf/personal-ledger.properties`；用 `-Dledger.config=/path` 可覆盖；若启用了 JNDI 则 JNDI 优先 |
+| `--restart` 提示「未找到 shutdown.sh / startup.sh」 | 脚本改为用 `sh` 调用（脚本无可执行权限也能用），并依次在 `$CATALINA_BASE/bin`、`$CATALINA_HOME/bin`、`TOMCAT_BIN` 找 `shutdown.sh`/`startup.sh`，找不到时回退 `catalina.sh stop/start`。若仍提示，查看 `ls -la /你的tomcat/bin` 与 `ps -ef \| grep [c]atalina`（从进程参数看真实 `catalina.base`），手动执行 `/你的tomcat/bin/shutdown.sh; sleep 2; /你的tomcat/bin/startup.sh`（无执行权限前面加 `sh`），或 `systemctl restart tomcat`。也可 `TOMCAT_BIN=/实际的/tomcat/bin bash deploy/tomcat/install.sh --restart` 只做重启 |
 | 500 报中文乱码 | 确认 WAR 是最新构建（`version.properties`），以及 Tomcat 启动参数 `-Dfile.encoding=UTF-8` |
 | 更新检查失败 | Tomcat 服务器需能访问 `api.github.com`；离线不影响台账功能 |
 | 日期差 8 小时 | 按第七节设置 JVM 时区并重启 Tomcat |

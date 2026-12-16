@@ -290,7 +290,7 @@ else
 fi
 echo "  2) 重启 Tomcat（以 Tomcat 运行用户执行，无需 sudo；端口调整需重启后生效）："
 echo "       $TOMCAT_BASE/bin/shutdown.sh ; sleep 2 ; $TOMCAT_BASE/bin/startup.sh"
-echo "     （若为 systemd 管理：systemctl restart tomcat / tomcat9，或由管理员执行）"
+echo "     （若 bin 下没有 shutdown.sh/startup.sh，改用 bin/catalina.sh stop/start，或 systemctl restart tomcat）"
 echo "  3) 验证：curl -s http://127.0.0.1:${PORT_HINT}/$APP_NAME/api/health"
 echo "  4) 浏览器访问 http://服务器IP:${PORT_HINT}/$APP_NAME/ ，首次会引导创建管理员"
 echo "     （原 webapps/ROOT 未改动；若想用根路径访问，可把 xfbiderjc.war 改名为 ROOT.war 重启，路径同样可用）"
@@ -298,12 +298,59 @@ echo
 
 # ---------- 7. 可选重启 ----------
 if [ "${1:-}" = "--restart" ]; then
-  if [ -x "$TOMCAT_BASE/bin/shutdown.sh" ] && [ -x "$TOMCAT_BASE/bin/startup.sh" ]; then
-    say "按 --restart 参数重启 Tomcat"
-    CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" "$TOMCAT_BASE/bin/shutdown.sh" 2>/dev/null || true
-    sleep 2
-    CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" "$TOMCAT_BASE/bin/startup.sh" || warn "startup.sh 失败，请检查 JAVA_HOME / Tomcat 日志"
+  say "按 --restart 参数重启 Tomcat"
+  BIN_DIR=""
+  for bd in "${TOMCAT_BIN:-}" "$TOMCAT_BASE/bin" "$TOMCAT_HOME/bin"; do
+    [ -n "$bd" ] || continue
+    if [ -f "$bd/shutdown.sh" ] || [ -f "$bd/startup.sh" ] || [ -f "$bd/catalina.sh" ]; then
+      BIN_DIR="$bd"
+      break
+    fi
+  done
+
+  if [ -n "$BIN_DIR" ]; then
+    # 停止（不要求 +x 权限，用 sh 执行；优先 shutdown.sh，其次 catalina.sh stop）
+    if [ -f "$BIN_DIR/shutdown.sh" ]; then
+      say "停止 Tomcat：sh $BIN_DIR/shutdown.sh"
+      CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" sh "$BIN_DIR/shutdown.sh" 2>/dev/null || true
+    elif [ -f "$BIN_DIR/catalina.sh" ]; then
+      say "停止 Tomcat：sh $BIN_DIR/catalina.sh stop"
+      CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" sh "$BIN_DIR/catalina.sh" stop 2>/dev/null || true
+    else
+      warn "$BIN_DIR 下没有 shutdown.sh / catalina.sh，无法自动停止；若 Tomcat 正在运行请手动停止"
+    fi
+    sleep 3
+
+    # 启动（优先 startup.sh，其次 catalina.sh start）
+    RESTART_OK=0
+    if [ -f "$BIN_DIR/startup.sh" ]; then
+      say "启动 Tomcat：sh $BIN_DIR/startup.sh"
+      if CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" sh "$BIN_DIR/startup.sh"; then RESTART_OK=1; fi
+    elif [ -f "$BIN_DIR/catalina.sh" ]; then
+      say "启动 Tomcat：sh $BIN_DIR/catalina.sh start"
+      if CATALINA_HOME="$TOMCAT_HOME" CATALINA_BASE="$TOMCAT_BASE" sh "$BIN_DIR/catalina.sh" start; then RESTART_OK=1; fi
+    fi
+    if [ "$RESTART_OK" -eq 1 ]; then
+      say "已执行启动脚本；稍等几秒后验证：curl -s http://127.0.0.1:${PORT_HINT}/$APP_NAME/api/health"
+      say "若启动失败，查看日志：$TOMCAT_BASE/logs/catalina.out（常见为 JAVA_HOME 未设置）"
+    else
+      warn "启动脚本执行失败（常见原因：未设置 JAVA_HOME、脚本无执行权限或端口被占用）"
+      warn "请查看 $TOMCAT_BASE/logs/catalina.out，或手动启动；也可指定脚本目录：TOMCAT_BIN=/你的/tomcat/bin bash deploy/tomcat/install.sh --restart"
+    fi
   else
-    warn "未找到 Tomcat 的 shutdown.sh/startup.sh，请手动重启（或由管理员 systemctl restart）"
+    warn "在 $TOMCAT_BASE/bin（及 $TOMCAT_HOME/bin）未找到 shutdown.sh / startup.sh / catalina.sh"
+    if [ -d "$TOMCAT_BASE/bin" ]; then
+      warn "$TOMCAT_BASE/bin 现有文件："
+      (ls -la "$TOMCAT_BASE/bin" 2>/dev/null | head -20 || true) | sed 's/^/      /' >&2
+    else
+      warn "目录 $TOMCAT_BASE/bin 不存在（该目录可能不是完整的 Tomcat，或启停脚本在别处）"
+    fi
+    warn "当前运行的 Tomcat 进程（从命令行可看出真实 catalina.home / catalina.base）："
+    (ps -ef | grep -E '[c]atalina|[o]rg\.apache\.catalina\.startup\.Bootstrap' || true) | sed 's/^/      /' >&2
+    warn "请手动重启："
+    warn "  · 标准 Tomcat：/你的tomcat/bin/shutdown.sh; sleep 2; /你的tomcat/bin/startup.sh（无执行权限则前面加 sh）"
+    warn "  · 仅 catalina.sh：/你的tomcat/bin/catalina.sh stop; sleep 2; /你的tomcat/bin/catalina.sh start"
+    warn "  · systemd 托管：systemctl restart tomcat（或 tomcat9）"
+    warn "  · 或指定脚本目录重跑：TOMCAT_BIN=/实际的/tomcat/bin bash deploy/tomcat/install.sh --restart"
   fi
 fi
