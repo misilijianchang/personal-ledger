@@ -12,6 +12,10 @@
 --     插入时直接取 APP_USER_SEQ.NEXTVAL / CHANGE_LOG_SEQ.NEXTVAL，不建触发器。
 --   - 全文只有普通 SQL 语句（以分号分隔），没有 PL/SQL 块和 "/" 分隔符，
 --     PL/SQL Developer、DBeaver、Navicat、SQL Developer、sqlplus 都能整段执行。
+--   - 所有表与索引显式建在 LEDGER_DATA 表空间（不依赖账号的 DEFAULT TABLESPACE，
+--     避免账号默认表空间是 USERS 且无配额时报 ORA-01950: no privileges on tablespace 'USERS'）。
+--     前置条件：应用账号对 LEDGER_DATA 有配额，可由 SYSDBA 执行
+--       ALTER USER <应用账号> DEFAULT TABLESPACE LEDGER_DATA QUOTA UNLIMITED ON LEDGER_DATA;
 --   - 在空 schema 下执行一次；若之前执行失败残留了部分表/序列，请先执行 oracle-drop.sql（提示对象不存在的行忽略即可）。
 --   - 字符长度使用 CHAR 语义，避免中文按字节超长（ORA-12899）。
 --   - JSON（台账快照）与权限存在 CLOB 中，由 Java 应用校验与解析。
@@ -28,7 +32,7 @@ CREATE TABLE app_meta (
   v          VARCHAR2(255 CHAR) NOT NULL,
   updated_at DATE               DEFAULT SYSDATE NOT NULL,
   CONSTRAINT pk_app_meta PRIMARY KEY (k)
-);
+) TABLESPACE LEDGER_DATA;
 
 /* 账户（多用户；admin 可管理用户，member 只能用自己的台账） ---------------- */
 CREATE TABLE app_user (
@@ -50,8 +54,8 @@ CREATE TABLE app_user (
   CONSTRAINT uk_app_user_username UNIQUE (username),
   CONSTRAINT ck_app_user_role CHECK (role IN ('admin', 'member')),
   CONSTRAINT ck_app_user_status CHECK (status IN ('active', 'disabled'))
-);
-CREATE INDEX idx_app_user_role_status ON app_user (role, status);
+) TABLESPACE LEDGER_DATA;
+CREATE INDEX idx_app_user_role_status ON app_user (role, status) TABLESPACE LEDGER_DATA;
 
 /* 登录会话（令牌只存服务端，浏览器仅持有 HttpOnly Cookie） ----------------- */
 CREATE TABLE user_session (
@@ -66,8 +70,8 @@ CREATE TABLE user_session (
   CONSTRAINT pk_user_session PRIMARY KEY (token),
   CONSTRAINT fk_session_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
   CONSTRAINT ck_session_remember CHECK (remember_me IN (0, 1))
-);
-CREATE INDEX idx_session_user_expire ON user_session (user_id, expires_at);
+) TABLESPACE LEDGER_DATA;
+CREATE INDEX idx_session_user_expire ON user_session (user_id, expires_at) TABLESPACE LEDGER_DATA;
 
 /* 台账主文档（参数 / 现金流 / 贷款记录 / 皮肤等整体快照，JSON 存 CLOB） ---- */
 CREATE TABLE ledger_state (
@@ -78,7 +82,7 @@ CREATE TABLE ledger_state (
   updated_at    DATE               DEFAULT SYSDATE NOT NULL,
   CONSTRAINT pk_ledger_state PRIMARY KEY (user_id),
   CONSTRAINT fk_state_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE
-);
+) TABLESPACE LEDGER_DATA;
 
 /* 我的资料：文档保存 / 测试资料 / 环境地址 --------------------------------- */
 CREATE TABLE doc_item (
@@ -96,8 +100,8 @@ CREATE TABLE doc_item (
   CONSTRAINT fk_doc_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
   CONSTRAINT ck_doc_kind CHECK (kind IN ('doc', 'test', 'env')),
   CONSTRAINT ck_doc_env CHECK (env IN ('dev', 'test', 'prod', 'other'))
-);
-CREATE INDEX idx_doc_kind_date ON doc_item (user_id, kind, item_date);
+) TABLESPACE LEDGER_DATA;
+CREATE INDEX idx_doc_kind_date ON doc_item (user_id, kind, item_date) TABLESPACE LEDGER_DATA;
 
 /* 日程事件（自建待办；还款日与记账日由台账推算，不入库） ------------------- */
 CREATE TABLE calendar_event (
@@ -111,8 +115,8 @@ CREATE TABLE calendar_event (
   CONSTRAINT pk_calendar_event PRIMARY KEY (user_id, id),
   CONSTRAINT fk_event_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
   CONSTRAINT ck_event_kind CHECK (kind IN ('note', 'pay', 'other'))
-);
-CREATE INDEX idx_event_date ON calendar_event (user_id, event_date);
+) TABLESPACE LEDGER_DATA;
+CREATE INDEX idx_event_date ON calendar_event (user_id, event_date) TABLESPACE LEDGER_DATA;
 
 /* 变更流水（写入 / 导入 / 改密 / 登录，便于排查与审计） ------------------- */
 CREATE TABLE change_log (
@@ -123,8 +127,8 @@ CREATE TABLE change_log (
   ip         VARCHAR2(45 CHAR),
   created_at DATE               DEFAULT SYSDATE NOT NULL,
   CONSTRAINT pk_change_log PRIMARY KEY (id)
-);
-CREATE INDEX idx_change_user_time ON change_log (user_id, created_at);
+) TABLESPACE LEDGER_DATA;
+CREATE INDEX idx_change_user_time ON change_log (user_id, created_at) TABLESPACE LEDGER_DATA;
 
 /* 结构版本标记 ------------------------------------------------------------- */
 MERGE INTO app_meta t
