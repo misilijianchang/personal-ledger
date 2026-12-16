@@ -1,0 +1,28 @@
+-- ---------------------------------------------------------------------------
+-- 个人资金台账管家 · Oracle 部署：创建应用用户（以 SYSDBA 身份执行）
+--
+-- 执行方式（二选一）：
+--   sqlplus / as sysdba
+--   SQL> @oracle-create-user.sql
+--
+-- 或（已配置 root 风格连接）：
+--   sqlplus sys/你的sys密码@//127.0.0.1:1521/ORCLCDB as sysdba
+--   SQL> @oracle-create-user.sql
+--
+-- 多租户（CDB/PDB）注意：如果目标 PDB 不是默认打开的容器，请先执行：
+--   ALTER SESSION SET CONTAINER = ORCLPDB1;
+-- （把 ORCLPDB1 换成你的 PDB 名，可用 SHOW PDBS 查看）
+--
+-- 执行前请修改下面的密码！需与配置文件 personal-ledger.properties 里的 db.password 一致。
+-- ---------------------------------------------------------------------------
+
+CREATE USER ledger IDENTIFIED BY "ChangeThis_Ledger_Pwd_2026"
+  DEFAULT TABLESPACE USERS
+  TEMPORARY TABLESPACE TEMP
+  QUOTA UNLIMITED ON USERS;
+
+-- 应用运行只需连接、建表、建序列、建视图/触发器（脚本本身不建存储过程）
+GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE, CREATE VIEW, CREATE TRIGGER TO ledger;
+
+-- 如果 oracle-schema.sql 由 DBA 用其他账号导入到 LEDGER 用户下，可启用下面这行（按需取消注释）：
+-- ALTER USER ledger DEFAULT ROLE CONNECT, RESOURCE;

@@ -1,0 +1,27 @@
+# ---------------------------------------------------------------------------
+# 个人资金台账管家（Tomcat + Oracle 版）配置文件
+# 位置：${catalina.base}/conf/personal-ledger.properties（install.sh 会自动放到这里）
+# 权限建议 640，仅 Tomcat 运行用户可读；不要提交到公开仓库
+# ---------------------------------------------------------------------------
+
+# Oracle JDBC 连接串：
+#   Service Name 形式：jdbc:oracle:thin:@//主机:1521/服务名
+#   SID 形式：        jdbc:oracle:thin:@主机:1521:SID
+db.url=jdbc:oracle:thin:@//127.0.0.1:1521/ORCLPDB1
+db.user=ledger
+db.password=ChangeThis_Ledger_Pwd_2026
+
+# 登录会话 Cookie
+session.cookie=wb_lid
+session.rememberDays=7
+session.idleHours=12
+# 启用 HTTPS 后改为 true（纯 HTTP 访问请保持 false，否则无法保持登录）
+session.secure=false
+
+# 运行环境标识（仅展示用）
+app.env=production
+
+# 应用内「检查更新」访问 GitHub Releases（仓库已公开时 token 可留空）
+github.owner=misilijianchang
+github.repo=personal-ledger
+github.token=

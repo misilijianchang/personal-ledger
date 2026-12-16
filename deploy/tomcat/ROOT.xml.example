@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  可选的 Tomcat JNDI 数据源配置（推荐生产使用，带连接池）
+  放置位置：${catalina.base}/conf/Catalina/localhost/ROOT.xml
+  使用前：
+    1. 把 ojdbc8.jar 复制到 ${catalina.home}/lib/
+    2. 修改下面的 url / username / password
+    3. 删除或忽略 conf/personal-ledger.properties 中的 db.*（JNDI 优先）
+    4. 重启 Tomcat
+  若不用 JNDI，保持本文件不存在即可，应用会读取 conf/personal-ledger.properties 直连 Oracle。
+-->
+<Context>
+  <Resource name="jdbc/personalLedger"
+            auth="Container"
+            type="javax.sql.DataSource"
+            factory="org.apache.tomcat.jdbc.pool.DataSourceFactory"
+            driverClassName="oracle.jdbc.OracleDriver"
+            url="jdbc:oracle:thin:@//127.0.0.1:1521/ORCLPDB1"
+            username="ledger"
+            password="ChangeThis_Ledger_Pwd_2026"
+            initialSize="0"
+            minIdle="0"
+            maxIdle="8"
+            maxTotal="16"
+            maxWait="5000"
+            validationQuery="SELECT 1 FROM DUAL"
+            testOnBorrow="true"
+            testWhileIdle="true"
+            timeBetweenEvictionRunsMillis="60000"/>
+</Context>

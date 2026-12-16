@@ -1,0 +1,300 @@
+# 个人资金台账管家 · Tomcat + Oracle 部署说明
+
+本包是 **纯 Java Web（WAR）+ Oracle** 版本，不需要 Node.js、不需要 Nginx、不需要 MySQL：
+
+- 后端由 Node/Express 重写为 Java 8 Servlet + JDBC，打成标准 WAR，由 **Tomcat 9** 直接提供页面与 `/api` 接口
+- 数据库由 MySQL 换为 **Oracle 19c+**（JDBC 驱动 `ojdbc8` 已打进 WAR，开箱即用）
+- 前端页面与交互保持原样（仅把界面里「MySQL / Node 服务」等文案改为「Oracle / Tomcat 服务」），接口路径与 JSON 结构保持兼容
+- 密码仍使用 scrypt 加盐哈希，已实现与旧版 Node 完全一致的 scrypt 算法，可直接校验旧版数据库里的密码哈希
+
+## 一、包内容
+
+```
+personal-ledger-tomcat-oracle-1.5.1/
+├── personal-ledger.war                  # 可直接部署的 WAR（含前端、Java 后端、ojdbc8）
+├── lib/ojdbc8.jar                       # Oracle JDBC 驱动副本（配置 JNDI 连接池时用到）
+├── sql/
+│   ├── oracle-create-user.sql           # 以 SYSDBA 执行：创建 ledger 用户并授权
+│   ├── oracle-schema.sql                # 以 ledger 执行：建 7 张表与索引、写入结构版本
+│   └── oracle-drop.sql                  # 清空重建时使用（危险，会删数据）
+├── deploy/tomcat/
+│   ├── install.sh                       # 安装脚本：部署 ROOT.war、生成配置
+│   ├── personal-ledger.properties.example  # 数据库连接等配置模板
+│   ├── ROOT.xml.example                 # 可选：Tomcat JNDI 连接池配置示例
+│   └── backup-oracle.sh                 # 可选：expdp 逻辑备份示例
+├── README-TOMCAT-ORACLE.md              # 本文件
+└── CHANGELOG.md
+```
+
+> **必须部署为根上下文（ROOT.war）**：前端使用 `/api/...`、`/assets/...` 绝对路径，只有根上下文能直接访问；`install.sh` 已按 ROOT.war 处理（会备份原 ROOT 应用）。
+
+## 二、环境要求
+
+| 组件 | 要求 | 说明 |
+|---|---|---|
+| JDK | **JDK 8 或更高** | 推荐 OpenJDK 8 / 11 / 17；WAR 用 Java 8 编译 |
+| Tomcat | **Tomcat 9.x** | 使用 `javax.servlet`（Servlet 4.0）。**不要用 Tomcat 10/11**，它们改成 `jakarta.servlet`，本 WAR 不兼容 |
+| Oracle | **Oracle Database 19c / 21c / 23ai** | 12.1+ 即可（用到 IDENTITY 列与 `FETCH FIRST`）；不支持 MySQL/MariaDB |
+| 驱动 | `ojdbc8` 19.x | 已包含在 WAR 的 `WEB-INF/lib/ojdbc8.jar`，无需单独安装 |
+
+本机没有 Tomcat 时：
+
+```bash
+# 示例：下载 Tomcat 9 到 /opt/tomcat
+cd /tmp
+curl -fLO https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.98/bin/apache-tomcat-9.0.98.tar.gz
+sudo mkdir -p /opt/tomcat
+sudo tar -xzf apache-tomcat-9.0.98.tar.gz -C /opt/tomcat --strip-components=1
+```
+
+## 三、初始化 Oracle（SQL）
+
+先准备好 Oracle 实例，并知道连接信息：
+
+- 主机/端口：如 `127.0.0.1:1521`
+- 服务名（Service Name）：如 `ORCLPDB1`（用 `lsnrctl status` 查看；SID 形式也可写 `jdbc:oracle:thin:@主机:1521:SID`）
+- SYSDBA 账号：`sqlplus / as sysdba` 或 `sqlplus sys/密码@//主机:1521/ORCLCDB as sysdba`
+
+### 1. 创建应用用户（以 SYSDBA 执行）
+
+编辑 `sql/oracle-create-user.sql`，把 3 处（实际为 1 处密码 + 注释）`ChangeThis_Ledger_Pwd_2026` 改成你的强密码。Oracle 密码建议只使用字母、数字、`_`，避免 `@ / :` 等连接串特殊字符；如需特殊字符需在 JDBC URL 中做转义。
+
+```bash
+# 方式 A：本机 sqlplus（Linux）
+sqlplus / as sysdba
+SQL> @/opt/personal-ledger/sql/oracle-create-user.sql
+```
+
+> **多租户注意**：如果登录后是在 CDB 根容器（`SHOW CON_NAME` 显示 `CDB$ROOT`），要先切到业务 PDB：
+> ```sql
+> SHOW PDBS;
+> ALTER SESSION SET CONTAINER = ORCLPDB1;
+> @/opt/personal-ledger/sql/oracle-create-user.sql
+> ```
+
+也可以把 `oracle-create-user.sql` 里的 `CREATE USER`、`GRANT` 两条语句复制到 SQL Developer / DBeaver / Navicat 以 SYSDBA 执行。
+
+### 2. 建表（以 ledger 用户执行）
+
+```bash
+sqlplus ledger/你的密码@//127.0.0.1:1521/ORCLPDB1
+SQL> @/opt/personal-ledger/sql/oracle-schema.sql
+```
+
+脚本会在 `LEDGER` schema 下创建 7 张表（`APP_META`、`APP_USER`、`USER_SESSION`、`LEDGER_STATE`、`DOC_ITEM`、`CALENDAR_EVENT`、`CHANGE_LOG`）及索引，并写入 `APP_META.K='schema_version' → '3'`。
+
+验证：
+
+```sql
+SELECT TABLE_NAME FROM USER_TABLES ORDER BY TABLE_NAME;
+SELECT * FROM APP_META;
+```
+
+> 重复执行 `oracle-schema.sql` 会报表已存在；如需清空重建，先执行 `oracle-drop.sql`（会删除全部数据，慎用）。
+> 表名、列名在 Oracle 中都是大写（未加引号），Java 端已按此适配。
+
+### 3. 验证 JDBC 连通性（可选）
+
+```bash
+# 用包内自带的 ojdbc8 快速测试（可选，需要 jshell/java）
+# 正式部署后也可以直接看 /api/health 返回
+```
+
+## 四、部署到 Tomcat
+
+把 `personal-ledger-tomcat-oracle-1.5.1.tar.gz` 上传到服务器并解压：
+
+```bash
+cd /tmp
+tar -xzf personal-ledger-tomcat-oracle-1.5.1.tar.gz
+cd personal-ledger-tomcat-oracle-1.5.1
+
+# 安装：部署 ROOT.war、复制 SQL/文档到 /opt/personal-ledger、生成配置
+sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
+```
+
+如果你的 Tomcat 目录不是 `/opt/tomcat`，把 `CATALINA_HOME` 换成实际路径；若使用 `CATALINA_BASE` 分离配置，再加 `CATALINA_BASE=/你的/base`。
+
+脚本完成后编辑配置：
+
+```bash
+sudo nano /opt/tomcat/conf/personal-ledger.properties
+```
+
+```properties
+db.url=jdbc:oracle:thin:@//127.0.0.1:1521/ORCLPDB1
+db.user=ledger
+db.password=与 oracle-create-user.sql 一致的密码
+session.cookie=wb_lid
+session.rememberDays=7
+session.idleHours=12
+session.secure=false
+app.env=production
+github.owner=misilijianchang
+github.repo=personal-ledger
+github.token=
+```
+
+重启 Tomcat：
+
+```bash
+# 1) 标准脚本方式（注意 JAVA_HOME 需已配置，比如 /usr/lib/jvm/java-8-openjdk）
+sudo /opt/tomcat/bin/shutdown.sh || true
+sleep 2
+sudo /opt/tomcat/bin/startup.sh
+
+# 2) 或者如果 Tomcat 由 systemd 管理：
+# sudo systemctl restart tomcat
+```
+
+如果 Tomcat 以非 root 用户运行（推荐 `tomcat` 用户），请确保该用户能读取配置文件：
+
+```bash
+ls -l /opt/tomcat/conf/personal-ledger.properties   # 应为 root:tomcat 640 之类
+# 如不可读：
+sudo chown root:$(stat -c '%G' /opt/tomcat/conf) /opt/tomcat/conf/personal-ledger.properties
+sudo chmod 640 /opt/tomcat/conf/personal-ledger.properties
+```
+
+验证：
+
+```bash
+curl -s http://127.0.0.1:8080/api/health
+```
+
+正常应返回 `"ok":true`、`"version":"1.5.1"`、`"db":{"ok":true, "schemaVersion":"3", ...}`。
+
+浏览器访问 `http://服务器IP:8080/`，首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。
+
+### 手动部署（不用 install.sh）
+
+```bash
+# 1. 部署 WAR 为 ROOT（如已有 ROOT 先备份/移走）
+sudo mv /opt/tomcat/webapps/ROOT /opt/tomcat/webapps/ROOT.bak   # 如存在
+sudo cp personal-ledger.war /opt/tomcat/webapps/ROOT.war
+# 2. 配置
+sudo cp deploy/tomcat/personal-ledger.properties.example /opt/tomcat/conf/personal-ledger.properties
+sudo nano /opt/tomcat/conf/personal-ledger.properties
+# 3. 重启 Tomcat
+```
+
+## 五、可选：使用 Tomcat JNDI 连接池（推荐生产）
+
+默认模式每次数据库操作新建 JDBC 连接（个人使用足够）。生产多人使用时建议配置 Tomcat JNDI 连接池：
+
+```bash
+# 1. ojdbc8 放到 Tomcat lib（install.sh 已自动复制；手动部署时复制 lib/ojdbc8.jar）
+sudo cp lib/ojdbc8.jar /opt/tomcat/lib/
+
+# 2. 写 context 文件（参考 deploy/tomcat/ROOT.xml.example）
+sudo mkdir -p /opt/tomcat/conf/Catalina/localhost
+sudo cp deploy/tomcat/ROOT.xml.example /opt/tomcat/conf/Catalina/localhost/ROOT.xml
+sudo nano /opt/tomcat/conf/Catalina/localhost/ROOT.xml   # 修改 url / username / password
+
+# 3. 重启 Tomcat
+```
+
+应用启动时会优先查找 `java:comp/env/jdbc/personalLedger`，找到即使用连接池；未配置则回退读取 `conf/personal-ledger.properties` 直连。使用 JNDI 后 `personal-ledger.properties` 里的 `db.*` 可以留空或忽略。
+
+如果 `ROOT.xml` 配置了但启动日志提示找不到数据源，检查：驱动是否在 `$CATALINA_HOME/lib/ojdbc8.jar`、`factory` 属性是否与 Tomcat 版本匹配（Tomcat 9 自带 `tomcat-jdbc` 与 `tomcat-dbcp`）、以及 Tomcat 日志 `logs/catalina.out`。
+
+## 六、端口与防火墙（无需 Nginx）
+
+Tomcat 默认监听 **8080**。直接对外用 8080，或改成 80 端口：
+
+```bash
+# 修改 server.xml 里的 Connector port
+sudo sed -i 's/<Connector port="8080"/<Connector port="80"/' /opt/tomcat/conf/server.xml
+# 80 端口在 Linux 上绑定需要 root 或授权：可以让 Tomcat 以 root 启动（不推荐），
+# 或用 authbind / setcap：
+#   sudo setcap 'cap_net_bind_service=+ep' $(readlink -f $(which java))
+#   （注意：setcap 给 java 绑定低端口会影响整台机器所有 java，按需使用）
+# 更稳妥的做法：继续用 8080，防火墙只开放业务端口；或前面保留 80→8080 的端口转发：
+#   sudo iptables -t nat -A PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 8080
+```
+
+防火墙：
+
+```bash
+# Ubuntu ufw（以 8080 为例）
+sudo ufw allow 8080/tcp
+
+# RHEL / Rocky / Alma firewalld
+sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload
+```
+
+**Oracle 1521 不要对公网开放**，只允许 Tomcat 所在主机访问即可。
+
+## 七、时区设置
+
+台账中的日期（资料日期、日程、创建时间）按 JVM 默认时区显示。建议统一为 Asia/Shanghai：
+
+```bash
+# Tomcat setenv.sh
+echo 'export JAVA_OPTS="$JAVA_OPTS -Duser.timezone=Asia/Shanghai"' | sudo tee -a /opt/tomcat/bin/setenv.sh
+sudo chmod +x /opt/tomcat/bin/setenv.sh
+sudo systemctl restart tomcat  # 或 shutdown.sh && startup.sh
+```
+
+Oracle 会话时间使用数据库服务器时间（`SYSDATE`），也请确认数据库主机时区为业务时区。
+
+## 八、备份与恢复
+
+### Oracle 逻辑备份（推荐）
+
+Oracle 备份由 DBA 侧负责，常用 Data Pump `expdp` / RMAN；也可使用包内示例 `deploy/tomcat/backup-oracle.sh`（需先创建目录对象并授权）：
+
+```sql
+-- 以 DBA 执行一次
+CREATE OR REPLACE DIRECTORY LEDGER_DUMP AS '/var/backups/personal-ledger';
+GRANT READ, WRITE ON DIRECTORY LEDGER_DUMP TO ledger;
+```
+
+```bash
+DB_PASSWORD='ledger密码' ORACLE_HOME=/opt/oracle/product/19c/dbhome_1 ORACLE_SID=ORCLCDB \
+  bash /opt/personal-ledger/deploy/backup-oracle.sh
+```
+
+恢复：
+
+```bash
+impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_DUMP dumpfile=ledger_YYYYMMDD-HHMMSS.dmp
+```
+
+也可以随时在应用「设置 → 备份与恢复」中导出 JSON 备份（存放在浏览器下载目录），或直接访问 `GET /api/state/export`（需登录）。
+
+> 原 Node 版的「每天自动 mysqldump 到 backups/」在 Tomcat + Oracle 版中不再存在，请用 Oracle 的备份机制（expdp / RMAN）或把 `backup-oracle.sh` 加入 cron。
+
+### 从旧版（Node + MySQL）迁移数据
+
+旧版的账号、台账、资料、日程都存在 MySQL 中，新版本使用 Oracle，无法直接复用数据库文件，推荐：
+
+1. 在旧版界面登录 → 「设置 → 备份与恢复」导出 JSON 备份文件（或管理员逐用户导出 `GET /api/state/export`）；
+2. 在新版（Tomcat + Oracle）首次访问创建管理员，按需创建其他用户与权限；
+3. 登录对应用户 →「备份与恢复」导入该 JSON 备份。
+
+说明：密码哈希算法（scrypt）两端完全兼容，但由于数据库不同，账号需重新创建；旧版导出的 JSON 不含密码。用户权限需在新版「用户管理」中重新设置一次。
+
+## 九、常见问题排查
+
+| 现象 | 排查 |
+|---|---|
+| 访问 `/` 404 或样式/接口丢失 | WAR 必须部署为根上下文 `ROOT.war`，不能放在 `/personal-ledger` 子路径 |
+| 启动报 `ClassNotFoundException: javax.servlet.http.HttpServlet` 或 `NoClassDefFoundError: javax/servlet/...` | 用了 Tomcat 10/11；请换 **Tomcat 9.x** |
+| `/api/health` 503，`无法连接 Oracle` | 检查 Oracle 监听（`lsnrctl status`）、`db.url` 主机/端口/服务名；用 `tnsping` 或 `sqlplus ledger/密码@//127.0.0.1:1521/ORCLPDB1` 验证 |
+| `/api/health` 503，`数据表不存在` | 没有以 `ledger` 用户执行 `sql/oracle-schema.sql`，或表建在了别的 schema；确认 `SELECT TABLE_NAME FROM USER_TABLES` 在 `LEDGER` 下有 7 张表 |
+| `ORA-01017 用户名或密码不正确` | `personal-ledger.properties` 的 `db.user` / `db.password` 与 `oracle-create-user.sql` 不一致；注意密码大小写与引号 |
+| `ORA-12514 服务名不正确` | `db.url` 里的 `ORCLPDB1` 换成实际 PDB 服务名（`lsnrctl status` 查看） |
+| 页面能开但登录后马上掉线 | 用 HTTP 访问却设置了 `session.secure=true`；改回 `false` 重启 |
+| 配置文件不生效 | 文件应在 `${catalina.base}/conf/personal-ledger.properties`；用 `-Dledger.config=/path` 可覆盖；若启用了 JNDI 则 JNDI 优先 |
+| 500 报中文乱码 | 确认 WAR 是最新构建（`version.properties`），以及 Tomcat 启动参数 `-Dfile.encoding=UTF-8` |
+| 更新检查失败 | Tomcat 服务器需能访问 `api.github.com`；离线不影响台账功能 |
+| 日期差 8 小时 | 按第七节设置 JVM 时区并重启 Tomcat |
+| 忘记管理员密码 | 用 SQL 直接重置：先算出新哈希（或临时新建账户），生产可用 `sqlplus` 操作 `APP_USER`；更简单的方式是保留旧密码或重新创建用户后由其他管理员重置。若只有一个管理员且忘记密码，可清空 `APP_USER`（会级联删除全部台账数据，慎用）后重新初始化 |
+
+## 十、安全建议
+
+- 登录密码限定 4-8 位数字，抗暴力破解能力弱。**不要直接暴露在公网**：建议只开内网 / 安全组白名单，或配置 Tomcat HTTPS（`server.xml` 的 SSL Connector，证书可用 certbot 或企业证书）并把 `session.secure=true`。
+- 应用自带同 IP 连续 5 次失败锁定 60 秒的保护，但不足以防御分布式爆破。
+- 配置文件含数据库密码，保持 `640` 权限，仅 Tomcat 运行用户可读。
+- 定期用 Oracle 官方方式备份，并验证可恢复。
