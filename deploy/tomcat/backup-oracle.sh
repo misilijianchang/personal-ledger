@@ -14,9 +14,9 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-ORACLE_HOME="${ORACLE_HOME:-/opt/oracle/product/19c/dbhome_1}"
+ORACLE_HOME="${ORACLE_HOME:-/opt/oracle/product/19c/dbhome_1}"   # 11g 通常为 /u01/app/oracle/product/11.2.0/dbhome_1
 ORACLE_SID="${ORACLE_SID:-ORCLCDB}"
-CONNECT_STRING="${CONNECT_STRING:-//127.0.0.1:1521/ORCLPDB1}"
+CONNECT_STRING="${CONNECT_STRING:-//127.0.0.1:1521/ORCLPDB1}"   # 11g 改为 //127.0.0.1:1521/orcl 或 XE
 DUMP_DIR="${DUMP_DIR:-LEDGER_DUMP}"
 DB_PASSWORD="${DB_PASSWORD:?请设置 DB_PASSWORD 环境变量（ledger 用户密码）}"
 
@@ -32,7 +32,7 @@ expdp "ledger/${DB_PASSWORD}@${CONNECT_STRING}" \
   schemas=ledger \
   directory="$DUMP_DIR" \
   dumpfile="$FILE" \
-  logfile="$LOG" \
-  compression=all
+  logfile="$LOG"
+# 注：compression=all 需要 EE 版 Advanced Compression 选项，XE / 标准版请勿开启，这里默认不压缩。
 
 echo "[backup] 完成。导出文件位于数据库服务器上的目录对象 ${DUMP_DIR} 对应路径，日志 ${LOG}"

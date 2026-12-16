@@ -121,7 +121,7 @@ public class Repository {
     public User findUserEarliest() throws SQLException {
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement(
-                     "SELECT " + USER_COLS + " FROM app_user ORDER BY ID FETCH FIRST 1 ROWS ONLY");
+                     "SELECT * FROM (SELECT " + USER_COLS + " FROM app_user ORDER BY ID) WHERE ROWNUM = 1");
              ResultSet rs = ps.executeQuery()) {
             return rs.next() ? mapUser(rs) : null;
         }
@@ -385,7 +385,7 @@ public class Repository {
         if (token == null || token.isEmpty()) return null;
         String sql = "SELECT s.TOKEN, s.USER_ID, s.REMEMBER_ME, u.USERNAME, u.ROLE, u.STATUS, u.DISPLAY_NAME, u.PERMS " +
                 "FROM user_session s JOIN app_user u ON u.ID = s.USER_ID " +
-                "WHERE s.TOKEN = ? AND s.EXPIRES_AT > SYSDATE AND u.STATUS = 'active' FETCH FIRST 1 ROWS ONLY";
+                "WHERE s.TOKEN = ? AND s.EXPIRES_AT > SYSDATE AND u.STATUS = 'active' AND ROWNUM = 1";
         try (Connection conn = Database.getConnection()) {
             SessionRow row = null;
             try (PreparedStatement ps = conn.prepareStatement(sql)) {

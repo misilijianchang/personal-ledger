@@ -9,9 +9,11 @@
 --   sqlplus sys/你的sys密码@//127.0.0.1:1521/ORCLCDB as sysdba
 --   SQL> @oracle-create-user.sql
 --
--- 多租户（CDB/PDB）注意：如果目标 PDB 不是默认打开的容器，请先执行：
+-- 多租户（CDB/PDB，仅 Oracle 12c+ 有）注意：如果目标 PDB 不是默认打开的容器，请先执行：
 --   ALTER SESSION SET CONTAINER = ORCLPDB1;
--- （把 ORCLPDB1 换成你的 PDB 名，可用 SHOW PDBS 查看）
+-- （把 ORCLPDB1 换成你的 PDB 名，可用 SHOW PDBS 查看；Oracle 11g 没有 PDB，直接忽略这两行）
+--
+-- 适用版本：Oracle 11g (11.2) 及以上均可；11g XE 的服务名通常是 XE。
 --
 -- 执行前请修改下面的密码！需与配置文件 personal-ledger.properties 里的 db.password 一致。
 -- ---------------------------------------------------------------------------

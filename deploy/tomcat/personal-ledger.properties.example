@@ -7,6 +7,7 @@
 # Oracle JDBC 连接串：
 #   Service Name 形式：jdbc:oracle:thin:@//主机:1521/服务名
 #   SID 形式：        jdbc:oracle:thin:@主机:1521:SID
+#   常见服务名：11g -> orcl（11g XE 为 XE）；12c+ 多租户 PDB -> ORCLPDB1（以 lsnrctl status 为准）
 db.url=jdbc:oracle:thin:@//127.0.0.1:1521/ORCLPDB1
 db.user=ledger
 db.password=ChangeThis_Ledger_Pwd_2026

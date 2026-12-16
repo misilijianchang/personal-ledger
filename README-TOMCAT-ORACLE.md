@@ -3,7 +3,7 @@
 本包是 **纯 Java Web（WAR）+ Oracle** 版本，不需要 Node.js、不需要 Nginx、不需要 MySQL：
 
 - 后端由 Node/Express 重写为 Java 8 Servlet + JDBC，打成标准 WAR，由 **Tomcat 9** 直接提供页面与 `/api` 接口
-- 数据库由 MySQL 换为 **Oracle 19c+**（JDBC 驱动 `ojdbc8` 已打进 WAR，开箱即用）
+- 数据库由 MySQL 换为 **Oracle 11g 及以上**（11g / 12c / 19c / 21c 均可；JDBC 驱动 `ojdbc8` 已打进 WAR，开箱即用）
 - 前端页面与交互保持原样（仅把界面里「MySQL / Node 服务」等文案改为「Oracle / Tomcat 服务」），接口路径与 JSON 结构保持兼容
 - 密码仍使用 scrypt 加盐哈希，已实现与旧版 Node 完全一致的 scrypt 算法，可直接校验旧版数据库里的密码哈希
 
@@ -13,6 +13,7 @@
 personal-ledger-tomcat-oracle-1.5.1/
 ├── personal-ledger.war                  # 可直接部署的 WAR（含前端、Java 后端、ojdbc8）
 ├── lib/ojdbc8.jar                       # Oracle JDBC 驱动副本（配置 JNDI 连接池时用到）
+├── lib/ojdbc6-11.2.0.4.jar              # 备用驱动：仅当老版本 11g 与 ojdbc8 不兼容时替换使用
 ├── sql/
 │   ├── oracle-create-user.sql           # 以 SYSDBA 执行：创建 ledger 用户并授权
 │   ├── oracle-schema.sql                # 以 ledger 执行：建 7 张表与索引、写入结构版本
@@ -34,8 +35,8 @@ personal-ledger-tomcat-oracle-1.5.1/
 |---|---|---|
 | JDK | **JDK 8 或更高** | 推荐 OpenJDK 8 / 11 / 17；WAR 用 Java 8 编译 |
 | Tomcat | **Tomcat 9.x** | 使用 `javax.servlet`（Servlet 4.0）。**不要用 Tomcat 10/11**，它们改成 `jakarta.servlet`，本 WAR 不兼容 |
-| Oracle | **Oracle Database 19c / 21c / 23ai** | 12.1+ 即可（用到 IDENTITY 列与 `FETCH FIRST`）；不支持 MySQL/MariaDB |
-| 驱动 | `ojdbc8` 19.x | 已包含在 WAR 的 `WEB-INF/lib/ojdbc8.jar`，无需单独安装 |
+| Oracle | **Oracle Database 11g (11.2) 及以上** | 兼容 11g / 12c / 18c / 19c / 21c / 23ai；自增主键改用序列+触发器、Java 端用 `ROWNUM`，不含 12c 专属语法；不支持 MySQL/MariaDB |
+| 驱动 | `ojdbc8` 19.x | 已包含在 WAR 的 `WEB-INF/lib/ojdbc8.jar`，无需单独安装；若数据库是 11.2.0.4 之前的早期 11g 且驱动报认证/兼容错误，改用包内 `lib/ojdbc6-11.2.0.4.jar`（见排查表） |
 
 本机没有 Tomcat 时：
 
@@ -52,7 +53,7 @@ sudo tar -xzf apache-tomcat-9.0.98.tar.gz -C /opt/tomcat --strip-components=1
 先准备好 Oracle 实例，并知道连接信息：
 
 - 主机/端口：如 `127.0.0.1:1521`
-- 服务名（Service Name）：如 `ORCLPDB1`（用 `lsnrctl status` 查看；SID 形式也可写 `jdbc:oracle:thin:@主机:1521:SID`）
+- 服务名（Service Name）：用 `lsnrctl status` 查看。11g 常见为 `orcl`（或 11g XE 的 `XE`）；12c+ 多租户常见为 `ORCLPDB1`。SID 形式也可写 `jdbc:oracle:thin:@主机:1521:SID`
 - SYSDBA 账号：`sqlplus / as sysdba` 或 `sqlplus sys/密码@//主机:1521/ORCLCDB as sysdba`
 
 ### 1. 创建应用用户（以 SYSDBA 执行）
@@ -65,7 +66,7 @@ sqlplus / as sysdba
 SQL> @/opt/personal-ledger/sql/oracle-create-user.sql
 ```
 
-> **多租户注意**：如果登录后是在 CDB 根容器（`SHOW CON_NAME` 显示 `CDB$ROOT`），要先切到业务 PDB：
+> **多租户注意（仅 12c+ 有 PDB，11g 忽略本段）**：如果登录后是在 CDB 根容器（`SHOW CON_NAME` 显示 `CDB$ROOT`），要先切到业务 PDB：
 > ```sql
 > SHOW PDBS;
 > ALTER SESSION SET CONTAINER = ORCLPDB1;
@@ -77,11 +78,13 @@ SQL> @/opt/personal-ledger/sql/oracle-create-user.sql
 ### 2. 建表（以 ledger 用户执行）
 
 ```bash
-sqlplus ledger/你的密码@//127.0.0.1:1521/ORCLPDB1
+sqlplus ledger/你的密码@//127.0.0.1:1521/ORCLPDB1   # 11g 换成你的服务名，如 orcl / XE
 SQL> @/opt/personal-ledger/sql/oracle-schema.sql
 ```
 
-脚本会在 `LEDGER` schema 下创建 7 张表（`APP_META`、`APP_USER`、`USER_SESSION`、`LEDGER_STATE`、`DOC_ITEM`、`CALENDAR_EVENT`、`CHANGE_LOG`）及索引，并写入 `APP_META.K='schema_version' → '3'`。
+脚本会在 `LEDGER` schema 下创建 7 张表（`APP_META`、`APP_USER`、`USER_SESSION`、`LEDGER_STATE`、`DOC_ITEM`、`CALENDAR_EVENT`、`CHANGE_LOG`）、索引，以及 2 个自增序列（`APP_USER_SEQ`、`CHANGE_LOG_SEQ`）和对应 `BEFORE INSERT` 触发器（`TRG_APP_USER_BI`、`TRG_CHANGE_LOG_BI`，用于给 `APP_USER.ID` / `CHANGE_LOG.ID` 自动编号；11g 没有 IDENTITY 列，所以用序列+触发器），并写入 `APP_META.K='schema_version' → '3'`。
+
+> 表、索引、序列、触发器都是普通对象；建好后再执行 `oracle-drop.sql` 会把它们连同数据一起清掉（该脚本可重复执行，不存在的对象自动跳过）。
 
 验证：
 
@@ -90,7 +93,7 @@ SELECT TABLE_NAME FROM USER_TABLES ORDER BY TABLE_NAME;
 SELECT * FROM APP_META;
 ```
 
-> 重复执行 `oracle-schema.sql` 会报表已存在；如需清空重建，先执行 `oracle-drop.sql`（会删除全部数据，慎用）。
+> 重复执行 `oracle-schema.sql` 会报表或序列已存在（`ORA-00955`、`ORA-01408` 等）；如需清空重建，先执行 `oracle-drop.sql`（会删除全部数据，慎用），再重跑 `oracle-schema.sql`。
 > 表名、列名在 Oracle 中都是大写（未加引号），Java 端已按此适配。
 
 ### 3. 验证 JDBC 连通性（可选）
@@ -290,7 +293,26 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 | 500 报中文乱码 | 确认 WAR 是最新构建（`version.properties`），以及 Tomcat 启动参数 `-Dfile.encoding=UTF-8` |
 | 更新检查失败 | Tomcat 服务器需能访问 `api.github.com`；离线不影响台账功能 |
 | 日期差 8 小时 | 按第七节设置 JVM 时区并重启 Tomcat |
+| 建表报 `ORA-02000: 缺失 ALWAYS 关键字` | 这说明当前 Oracle 是 11g，而旧版建表脚本使用了 12c+ 的 `IDENTITY` 列。请使用本包最新的 `sql/oracle-schema.sql`（已改为序列+触发器），重新部署 WAR 即可；若已残留部分表，先执行 `sql/oracle-drop.sql` 再重跑 |
+| 建表报 `ORA-00955 名称已由现有对象使用` | 上次建表中途失败留下同名对象（如 `APP_META`）或重复执行；先执行 `sql/oracle-drop.sql` 再重新执行 `sql/oracle-schema.sql` |
+| 启动/健康检查报 `ORA-28040`、`No matching authentication protocol` 或驱动不兼容 | 老版本 11g（低于 11.2.0.4，如 11g XE 11.2.0.2）与 `ojdbc8` 可能不兼容。按下方步骤用包内备用驱动 `lib/ojdbc6-11.2.0.4.jar` 替换 WAR 中的驱动后重新部署 |
 | 忘记管理员密码 | 用 SQL 直接重置：先算出新哈希（或临时新建账户），生产可用 `sqlplus` 操作 `APP_USER`；更简单的方式是保留旧密码或重新创建用户后由其他管理员重置。若只有一个管理员且忘记密码，可清空 `APP_USER`（会级联删除全部台账数据，慎用）后重新初始化 |
+
+### 备用 JDBC 驱动（仅老版本 11g 需要）
+
+如果数据库是早期 11g（低于 11.2.0.4）且 `ojdbc8` 连接报 `ORA-28040` 等错误，用包内 `lib/ojdbc6-11.2.0.4.jar` 替换 WAR 里的驱动：
+
+```bash
+cd /tmp && rm -rf warfix && mkdir warfix && cd warfix
+PKG=/解压后的personal-ledger-tomcat-oracle-1.5.1   # 改成你的实际解压目录
+jar xf "$PKG/personal-ledger.war"
+cp "$PKG/lib/ojdbc6-11.2.0.4.jar" WEB-INF/lib/ojdbc8.jar   # 文件名保持 ojdbc8.jar，内容换成 ojdbc6 驱动
+jar cf /tmp/ROOT.war .
+sudo cp /tmp/ROOT.war /opt/tomcat/webapps/ROOT.war
+sudo /opt/tomcat/bin/shutdown.sh; sudo /opt/tomcat/bin/startup.sh
+```
+
+`WEB-INF/lib/ojdbc8.jar` 只是驱动 jar 的存放位置，文件名不影响驱动加载；确认 Tomcat 的 `lib/` 里也有同一驱动（`install.sh` 复制的那份），避免两份不同版本驱动同时加载。
 
 ## 十、安全建议
 
