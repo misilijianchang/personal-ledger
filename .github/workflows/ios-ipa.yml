@@ -32,7 +32,22 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          set -euo pipefail
+          if command -v xcodegen >/dev/null 2>&1; then
+            xcodegen --version
+            exit 0
+          fi
+          # 直接下官方发布包，避免 brew install 在全新 runner 上编译/更新耗时
+          curl -fsSL --retry 3 --max-time 180             -o /tmp/xcodegen.zip             https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          rm -rf /tmp/xcodegen && mkdir -p /tmp/xcodegen
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          BIN="$(find /tmp/xcodegen -type f -name xcodegen | head -1)"
+          test -n "$BIN"
+          BIN_DIR="$(dirname "$BIN")"
+          chmod +x "$BIN"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+          "$BIN" --version
 
       - name: Lint Info.plist
         run: |
