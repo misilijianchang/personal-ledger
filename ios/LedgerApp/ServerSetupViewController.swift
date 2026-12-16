@@ -108,7 +108,7 @@ final class ServerSetupViewController: UIViewController {
         field.smartDashesType = .no
         field.clearButtonMode = .whileEditing
         field.textContentType = .URL
-        field.placeholder = "192.0.2.10:3000"
+        field.placeholder = "ledger.example.com:9443/xfbiderjc"
         field.delegate = self
         field.addTarget(self, action: #selector(editingChanged), for: .editingChanged)
 
@@ -160,9 +160,9 @@ final class ServerSetupViewController: UIViewController {
         paragraph.lineSpacing = 5
         body.attributedText = NSAttributedString(
             string: """
-            在电脑的项目目录运行 npm run dev，启动完成后终端会打印一行局域网地址，形如 192.0.2.10:3000，填进来即可。
+            填写台账服务的访问地址，例如 https://ledger.example.com:9443/xfbiderjc（默认已填好，一般无需修改；也可以填局域网地址）。
 
-            App 里会记下这个地址，下次直接进入；如果电脑换了网络导致 IP 变化，在页面里摇一摇手机可以重新设置。
+            App 里会记下这个地址，下次直接进入；如果服务器地址变化，在页面里摇一摇手机可以重新设置。
             """,
             attributes: [
                 .font: UIFont.systemFont(ofSize: 13),
@@ -230,7 +230,7 @@ final class ServerSetupViewController: UIViewController {
     @objc private func save() {
         let raw = field.text ?? ""
         guard let url = AppConfig.normalize(raw) else {
-            showError("地址格式不对，应形如 192.0.2.10:3000")
+            showError("地址格式不对，应形如 ledger.example.com:9443/xfbiderjc")
             return
         }
         guard let host = url.host, host != "127.0.0.1", host != "localhost" else {

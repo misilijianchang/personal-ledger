@@ -23,8 +23,8 @@ attributes:
 
 settings:
   base:
-    MARKETING_VERSION: "1.4.0"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "1.5.1"
+    CURRENT_PROJECT_VERSION: "8"
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "14.0"
     # 全工程关闭签名：产出的 .app 不带签名，打包成 ipa 后由使用方重签。

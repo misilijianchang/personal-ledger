@@ -7,9 +7,9 @@ import Foundation
 /// 换 Wi-Fi、换了电脑 IP 之后，摇一摇就能改。
 enum AppConfig {
 
-    /// 首次安装后的默认地址，写的是当前开发机的局域网地址。
-    /// 用户可在设置页改，这里只是省去手输。
-    static let defaultServer = "http://192.0.2.10:3000"
+    /// 首次安装后的默认地址：当前对外发布的台账服务地址。
+    /// 用户可在设置页改（摇一摇或加载失败页），这里只是省去手输。
+    static let defaultServer = "https://ledger.example.com:9443/xfbiderjc"
 
     private static let serverKey = "ledger.server.url"
 
@@ -56,7 +56,7 @@ enum AppConfig {
         return url
     }
 
-    /// 给设置页用的「去掉协议」显示形式，例如 192.0.2.10:3000
+    /// 给设置页用的「去掉协议」显示形式，例如 ledger.example.com:9443/xfbiderjc
     static func displayText(for url: URL?) -> String {
         guard let url = url else { return "" }
         var text = url.absoluteString
