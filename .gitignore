@@ -25,3 +25,6 @@ tomcat/lib/*.jar
 
 # 本地部署配置（含数据库密码，不进版本库；install.sh 优先使用）
 deploy/tomcat/personal-ledger.properties
+
+# Tomcat 官方发行包（大文件；随 dist 部署包分发，不进版本库）
+deploy/tomcat/apache-tomcat-*.tar.gz

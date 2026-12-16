@@ -20,6 +20,8 @@ personal-ledger-tomcat-oracle-1.5.1/
 │   └── oracle-drop.sql                  # 清空重建时使用（危险，会删数据）
 ├── deploy/tomcat/
 │   ├── install.sh                       # 安装脚本：部署 xfbiderjc.war、生成配置（不涉及数据库/SQL）
+│   ├── install-tomcat9.sh               # 补装 Tomcat 9 程序（缺 bin/lib 或新机器；优先用包内离线包）
+│   ├── apache-tomcat-9.0.98.tar.gz      # Tomcat 9.0.98 官方发行包（离线补装用；Apache-2.0 许可）
 │   ├── personal-ledger.properties.example  # 数据库连接等配置模板
 │   ├── xfbiderjc.xml.example            # 可选：Tomcat JNDI 连接池配置示例（放到 conf/Catalina/localhost/xfbiderjc.xml）
 │   └── backup-oracle.sh                 # 可选：expdp 逻辑备份示例
@@ -40,15 +42,26 @@ personal-ledger-tomcat-oracle-1.5.1/
 | Oracle | **Oracle Database 11g (11.2) 及以上** | 兼容 11g / 12c / 18c / 19c / 21c / 23ai；主键用序列（Java 端插入时取 `NEXTVAL`）、查询用 `ROWNUM`，不含 12c 专属语法（无 `IDENTITY`、无 `FETCH FIRST`）；不支持 MySQL/MariaDB |
 | 驱动 | `ojdbc8` 19.x | 已包含在 WAR 的 `WEB-INF/lib/ojdbc8.jar`，无需单独安装；若数据库是 11.2.0.4 之前的早期 11g 且驱动报认证/兼容错误，改用包内 `lib/ojdbc6-11.2.0.4.jar`（见排查表） |
 
-本机没有 Tomcat 时：
+### 补装 Tomcat 9（机器没有 Tomcat 程序，或现有目录缺 bin/lib 时）
+
+包内自带 `deploy/tomcat/install-tomcat9.sh` 和 `deploy/tomcat/apache-tomcat-9.0.98.tar.gz`，**用 Tomcat 运行用户（如 tomcat）执行，无需 root、无需外网**：
 
 ```bash
-# 示例：下载 Tomcat 9 到 /opt/tomcat
-cd /tmp
-curl -fLO https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.98/bin/apache-tomcat-9.0.98.tar.gz
-sudo mkdir -p /opt/tomcat
-sudo tar -xzf apache-tomcat-9.0.98.tar.gz -C /opt/tomcat --strip-components=1
+# 把 Tomcat 9 程序补进现有实例目录（默认 /opt/tomcat）
+bash deploy/tomcat/install-tomcat9.sh
+# 或指定目录
+bash deploy/tomcat/install-tomcat9.sh --dir /opt/tomcat
 ```
+
+- 目标已有 `conf/server.xml`、`webapps/` 时：**只补缺失的 `bin/`、`lib/`、`conf/` 模板等文件**，不覆盖已有内容，不放入 manager/examples 等示例/管理应用。
+- 目标为空目录时：安装完整 Tomcat 9（`webapps` 只保留默认 `ROOT`）。
+- 已经检测到 `bin/catalina.sh` 时不会重装；需要补齐缺失文件可加 `TOMCAT_FORCE=1`。
+- 使用自己的离线包：`TOMCAT_TARBALL=/路径/apache-tomcat-9.0.98.tar.gz bash deploy/tomcat/install-tomcat9.sh --dir /你的/tomcat`；指定其他下载源：`TOMCAT_DOWNLOAD_URL=...`。
+- 安装后确认 JDK：`java -version`（需 JDK 8+）。若 `JAVA_HOME` 未设置且启动报找不到 Java：
+  ```bash
+  echo 'export JAVA_HOME=/你的/JDK目录' >> /opt/tomcat/bin/setenv.sh
+  ```
+- **必须是 Tomcat 9.x**：不要用 Tomcat 10/11（`jakarta.servlet`，与本 WAR 的 `javax.servlet` 不兼容）。
 
 ## 三、初始化 Oracle（SQL）
 
@@ -106,51 +119,129 @@ SELECT * FROM APP_META;
 # 正式部署后也可以直接看 /api/health 返回
 ```
 
-## 四、部署到 Tomcat
+## 四、部署步骤（含补装 Tomcat 9）
 
-把 `personal-ledger-tomcat-oracle-1.5.1.tar.gz` 上传到服务器并解压：
+下面以本次实际环境为例（如你的路径/地址不同，替换对应值即可）：
+
+| 项 | 值 |
+|---|---|
+| 应用服务器 | `192.0.2.10`，登录/Tomcat 运行用户 `tomcat` |
+| Tomcat 实例目录 | `/opt/tomcat`，HTTP 端口 `8888` |
+| Oracle | `192.0.2.20:1521/ORCLPDB1`，账号/密码 `ledger / ledger` |
+| 访问地址 | `http://192.0.2.10:8888/xfbiderjc/` |
+
+> 数据库连接已预填在包内 `deploy/tomcat/personal-ledger.properties`，`install.sh` 会自动复制它；**SQL 需事先在数据库执行过，安装脚本不再执行/复制 SQL**。
+
+### 步骤 1：补装 Tomcat 9 程序（`/opt/tomcat` 缺 `bin/`、`lib/` 时）
+
+先解压部署包再补装（包内已带官方 Tomcat 9.0.98 离线包，内网也能装）：
 
 ```bash
-cd /tmp
+# 用 tomcat 用户登录服务器后
+cd /opt/tomcat
+tar -xzf personal-ledger-tomcat-oracle-1.5.1.tar.gz
+cd personal-ledger-tomcat-oracle-1.5.1
+
+# 补装到 /opt/tomcat（只需补充缺失的 bin/lib/conf 模板，不动已有 conf/server.xml 和 webapps）
+bash deploy/tomcat/install-tomcat9.sh --dir /opt/tomcat
+```
+
+说明：
+
+- 安装脚本**不需要 root**，用 `tomcat` 用户执行即可；当前目录没有写权限时按报错提示处理。
+- 已有的 `conf/server.xml`、`conf/` 旧文件、`webapps/` 中的应用**全部保留**；补装后应能看到 `bin/catalina.sh`、`bin/startup.sh`、`lib/servlet-api.jar` 等。
+- 检查 Java：`java -version`（需 JDK 8 及以上）。若没有 `JAVA_HOME`，把它写入 `setenv.sh`：
+  ```bash
+  # JDK 路径可用 readlink -f $(command -v java) 去掉末尾 /bin/java 得到
+  echo 'export JAVA_HOME=/usr/lib/jvm/java-8-openjdk' >> /opt/tomcat/bin/setenv.sh
+  ```
+- 不要安装 Tomcat 10/11（本 WAR 基于 `javax.servlet`，只支持 Tomcat 9）。
+
+### 步骤 2：上传并解压部署包（若还没上传）
+
+在本机执行上传，再登录解压：
+
+```bash
+scp dist/tomcat/personal-ledger-tomcat-oracle-1.5.1.tar.gz tomcat@192.0.2.10:/opt/tomcat/
+ssh tomcat@192.0.2.10
+cd /opt/tomcat
 tar -xzf personal-ledger-tomcat-oracle-1.5.1.tar.gz
 cd personal-ledger-tomcat-oracle-1.5.1
 ```
 
-安装脚本**不需要 root**，推荐直接用 Tomcat 的运行用户（如 `tomcat`）执行：
+### 步骤 3：确认数据库建表脚本已执行
+
+在数据库侧确认 `sql/oracle-create-user.sql`（SYSDBA）与 `sql/oracle-schema.sql`（`ledger` 用户，表空间 `LEDGER_DATA`）已成功执行；若没执行，按本文第三节初始化 Oracle。**无需在 Tomcat 上重复执行 SQL**。
+
+### 步骤 4：执行部署脚本（部署 WAR + 配置 + 端口 8888）
 
 ```bash
-# 方式 A（推荐）：Tomcat 以 tomcat 用户运行，/opt/tomcat 归 tomcat 所有
 bash deploy/tomcat/install.sh
-
-# 如果当前登录的是 root 或其他用户，切到 Tomcat 运行用户再执行：
-sudo -u tomcat -H bash deploy/tomcat/install.sh
-
-# 方式 B：以 root 执行（脚本会把生成的配置 chown 给 Tomcat 目录属主）
-sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 ```
 
-脚本行为与注意点：
+脚本会自动完成：
 
-- 自动探测 `/opt/tomcat`、`$HOME/tomcat`、`/opt/tomcat`、`/usr/local/tomcat`、`/var/lib/tomcat9`、`/var/lib/tomcat10`、`$HOME/tomcat`、`/opt/apache-tomcat-*`；若部署包解压在 Tomcat 目录内（如 `.../tomcat/personal-ledger-tomcat-oracle-1.5.1`），也会自动向上查找 Tomcat。判断依据是存在 `webapps`，或同时有 `bin/catalina.sh` 与 `conf`；缺少 `webapps` 且可写时自动创建。找不到时请设置 `CATALINA_HOME=/你的/tomcat`（系统包安装可写 `CATALINA_BASE=/var/lib/tomcat9 CATALINA_HOME=/usr/share/tomcat9`）。
-- 当前用户必须对 `$CATALINA_BASE/webapps` 有写权限，脚本开头会检查并给出提示；不满足就换 Tomcat 运行用户执行（见方式 A）或由管理员处理。
-- SQL/说明文档默认复制到 `$CATALINA_BASE/personal-ledger`（非 root 时，例如 `/opt/tomcat/personal-ledger`；root 时为 `/opt/personal-ledger`），可用 `LEDGER_HOME=/可写目录` 覆盖；目录不可写时跳过复制，不影响部署。
-- 配置文件默认生成在 `$CATALINA_BASE/conf/personal-ledger.properties`：若部署包同目录提供了已填好数据库连接的 `deploy/tomcat/personal-ledger.properties`（本机部署包内含，不进 Git 仓库），脚本会优先复制它；没有则用 `.example` 模板。若该文件已存在则保留不动，但检测到模板占位值（`127.0.0.1` / `ledger`）时会提示修改。如果 `conf` 目录不可写（如发行版包安装时属 root）：脚本会改写到 `$CATALINA_BASE/personal-ledger.properties`，并自动在 `$CATALINA_BASE/bin/setenv.sh` 追加 `-Dledger.config=该文件`；若 `bin` 也不可写，按脚本提示由管理员在启动参数中加上 `-Dledger.config=...`。
-- `lib/ojdbc8.jar` 仅在 `$CATALINA_HOME/lib` 可写且尚无该文件时复制；不可写会跳过（WAR 内已自带驱动，直连模式不受影响；日后用 JNDI 连接池时由管理员手动复制）。
-- 旧的 `webapps/xfbiderjc`、`xfbiderjc.war` 会备份到 `$CATALINA_BASE/webapps-backup/<时间戳>/`（该目录不可写时改存到 `~/personal-ledger-webapps-backup/`）；原 `webapps/ROOT` 不动。
-- 不再复制 `sql/`、也不打印数据库初始化步骤（SQL 需事先在数据库执行；安装脚本只部署 WAR 和配置）。
-- 默认不重启 Tomcat；追加 `--restart` 参数会调用 `shutdown.sh` / `startup.sh` 重启。
-- **端口**：脚本会把 `${catalina.base}/conf/server.xml` 中第一个 `<Connector>`（HTTP）的端口改为 **8888**（改前备份为 `server.xml.bak.<时间戳>`）；可用 `TOMCAT_PORT=8080` 指定其他端口，`TOMCAT_PORT=keep` 跳过不修改。需重启 Tomcat 生效，防火墙放行 8888。
+1. 把 `xfbiderjc.war` 部署到 `/opt/tomcat/webapps/xfbiderjc.war`（旧的 `xfbiderjc`/`xfbiderjc.war` 先备份到 `webapps-backup/<时间戳>/`，不动 `ROOT`）；
+2. 把包内已填好数据库连接的 `deploy/tomcat/personal-ledger.properties` 复制到 `/opt/tomcat/conf/personal-ledger.properties`（文件已存在则保留不覆盖，占位值会提示修改）；
+3. 将 `conf/server.xml` 中第一个 `<Connector>`（HTTP）端口改为 `8888`，改前备份 `server.xml.bak.<时间戳>`（`TOMCAT_PORT=keep` 可跳过不改）；
+4. 复制 `ojdbc8.jar` 到 Tomcat 的 `lib/`（可选，WAR 内已自带驱动；无权限会跳过，不影响使用）。
 
-脚本完成后编辑配置（路径以脚本实际输出为准）：
+执行完核对配置与端口：
 
 ```bash
-vi /opt/tomcat/conf/personal-ledger.properties
+cat /opt/tomcat/conf/personal-ledger.properties   # 应看到 192.0.2.20 / ORCLPDB1 / ledger
+grep -n '<Connector' /opt/tomcat/conf/server.xml  # HTTP Connector port="8888"
 ```
+
+### 步骤 5：启动 / 重启 Tomcat
+
+```bash
+sh /opt/tomcat/bin/shutdown.sh 2>/dev/null || true
+sleep 2
+sh /opt/tomcat/bin/startup.sh
+tail -f /opt/tomcat/logs/catalina.out
+```
+
+也可以把部署和重启一次做完：
+
+```bash
+bash deploy/tomcat/install.sh --restart
+```
+
+（已部署过 WAR 后，安装脚本可重复执行；只做重启也可 `TOMCAT_BIN=/opt/tomcat/bin bash deploy/tomcat/install.sh --restart`。若 Tomcat 由 systemd 管理：`sudo systemctl restart tomcat` 或 `tomcat9`。）
+
+### 步骤 6：验证
+
+```bash
+curl -s http://127.0.0.1:8888/xfbiderjc/api/health
+```
+
+正常返回 `"ok":true`、`"version":"1.5.1"`、`"db":{"ok":true,"schemaVersion":"3",...}`。若返回 503，看返回的 `message`（连接不上 Oracle / 表不存在）以及 `logs/catalina.out`。
+
+浏览器访问 `http://192.0.2.10:8888/xfbiderjc/`，首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。确认防火墙放行 `8888`（见第六节）。
+
+---
+
+### 通用说明（其他环境 / 重复部署参考）
+
+以下为脚本通用行为，适用于不同路径/端口：
+
+- `install.sh` 自动探测 Tomcat 目录：`/opt/tomcat`、`$HOME/tomcat`、`/opt/tomcat`、`/usr/local/tomcat`、`/var/lib/tomcat9`、`/var/lib/tomcat10`、`$HOME/tomcat`、`/opt/apache-tomcat-*`，并支持部署包解压在 Tomcat 目录内时向上查找；判断依据是存在 `webapps`，或同时有 `bin/catalina.sh` 与 `conf`。找不到时设置 `CATALINA_HOME=/你的/tomcat`。当前用户必须对 `$CATALINA_BASE/webapps` 有写权限。
+- 文档/SQL 不再复制到 Tomcat 目录；说明文档复制到 `$TOMCAT_BASE/personal-ledger`（非 root 时），可用 `LEDGER_HOME=/可写目录` 覆盖；不可写则跳过，不影响部署。
+- 若 `conf` 目录不可写（如发行版包安装时属 root）：配置改写到 `$CATALINA_BASE/personal-ledger.properties`，并在 `$CATALINA_BASE/bin/setenv.sh` 追加 `-Dledger.config=该文件`；`bin` 也不可写时按提示由管理员在启动参数里加上 `-Dledger.config=...`。
+- 若 `conf/personal-ledger.properties` 由 root 创建导致 Tomcat 读不到，用 root 修正属主：
+  ```bash
+  sudo chown $(stat -c '%U:%G' /opt/tomcat/webapps) /opt/tomcat/conf/personal-ledger.properties
+  sudo chmod 640 /opt/tomcat/conf/personal-ledger.properties
+  ```
+- 安装脚本不会重启 Tomcat，除非追加 `--restart`；`--restart` 用 `sh` 调用 `shutdown.sh`/`startup.sh`（不要求执行位），找不到时回退 `catalina.sh stop/start`，仍找不到会打印诊断与手动重启命令。
+- 端口默认改为 `8888`，`TOMCAT_PORT=8080` 可指定其他端口，`TOMCAT_PORT=keep` 跳过；改前备份 `server.xml.bak.<时间戳>`，重启后生效。
+- 修改配置示例（路径以脚本实际输出为准）：
 
 ```properties
-db.url=jdbc:oracle:thin:@//127.0.0.1:1521/ORCLPDB1
+db.url=jdbc:oracle:thin:@//192.0.2.20:1521/ORCLPDB1
 db.user=ledger
-db.password=与 oracle-create-user.sql 一致的密码
+db.password=ledger
 session.cookie=wb_lid
 session.rememberDays=7
 session.idleHours=12
@@ -161,47 +252,20 @@ github.repo=personal-ledger
 github.token=
 ```
 
-重启 Tomcat（用 Tomcat 运行用户执行，无需 sudo）：
-
-```bash
-# 标准脚本方式（JAVA_HOME 需已配置，比如 /usr/lib/jvm/java-8-openjdk）
-/opt/tomcat/bin/shutdown.sh || true
-sleep 2
-/opt/tomcat/bin/startup.sh
-
-# 若 Tomcat 由 systemd 管理：
-# sudo systemctl restart tomcat9     # 或 tomcat
-```
-
-如果配置文件之前由 root 创建、Tomcat 用户读不到（提示 Permission denied），用 root 修正属主一次：
-
-```bash
-sudo chown $(stat -c '%U:%G' /opt/tomcat/webapps) /opt/tomcat/conf/personal-ledger.properties
-sudo chmod 640 /opt/tomcat/conf/personal-ledger.properties
-```
-
-验证：
-
-```bash
-curl -s http://127.0.0.1:8888/xfbiderjc/api/health
-```
-
-正常应返回 `"ok":true`、`"version":"1.5.1"`、`"db":{"ok":true, "schemaVersion":"3", ...}`。
-
-浏览器访问 `http://服务器IP:8888/xfbiderjc/`，首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。
-
 ### 手动部署（不用 install.sh）
 
 ```bash
 # 1. 部署 WAR 为 xfbiderjc.war（上下文 /xfbiderjc/；同名的旧应用先备份/移走）
-sudo cp xfbiderjc.war /opt/tomcat/webapps/xfbiderjc.war
+cp xfbiderjc.war /你的/tomcat/webapps/xfbiderjc.war
 # 2. 配置
-sudo cp deploy/tomcat/personal-ledger.properties.example /opt/tomcat/conf/personal-ledger.properties
-sudo nano /opt/tomcat/conf/personal-ledger.properties
+cp deploy/tomcat/personal-ledger.properties.example /你的/tomcat/conf/personal-ledger.properties
+vi /你的/tomcat/conf/personal-ledger.properties
 #    若 Tomcat 不是以 root 运行，把配置交给 Tomcat 属主：
-#    sudo chown $(stat -c '%U:%G' /opt/tomcat/webapps) /opt/tomcat/conf/personal-ledger.properties
-# 3. 重启 Tomcat（用 Tomcat 运行用户）
-/opt/tomcat/bin/shutdown.sh; sleep 2; /opt/tomcat/bin/startup.sh
+#    chown $(stat -c '%U:%G' /你的/tomcat/webapps) /你的/tomcat/conf/personal-ledger.properties
+# 3. 改端口（可选，默认示例是 8080，可改 8888）
+sed -i 's/<Connector port="8080"/<Connector port="8888"/' /你的/tomcat/conf/server.xml
+# 4. 重启 Tomcat（用 Tomcat 运行用户）
+sh /你的/tomcat/bin/shutdown.sh; sleep 2; sh /你的/tomcat/bin/startup.sh
 ```
 
 ## 五、可选：使用 Tomcat JNDI 连接池（推荐生产）
@@ -322,6 +386,7 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 | `ORA-12514 服务名不正确` | `db.url` 里的 `ORCLPDB1` 换成实际 PDB 服务名（`lsnrctl status` 查看） |
 | 页面能开但登录后马上掉线 | 用 HTTP 访问却设置了 `session.secure=true`；改回 `false` 重启 |
 | 配置文件不生效 | 文件应在 `${catalina.base}/conf/personal-ledger.properties`；用 `-Dledger.config=/path` 可覆盖；若启用了 JNDI 则 JNDI 优先 |
+| Tomcat 目录没有 `bin/`（或 `--restart` 提示「未找到 shutdown.sh / startup.sh」） | 很可能是缺 Tomcat 程序（实例目录只有 `conf/`、`webapps/`）。先补装 Tomcat 9：`bash deploy/tomcat/install-tomcat9.sh --dir /opt/tomcat`（包内自带 `apache-tomcat-9.0.98.tar.gz` 离线包，只补缺失文件不覆盖已有 `conf/server.xml` 和 `webapps`），再 `sh /opt/tomcat/bin/startup.sh` 或 `bash deploy/tomcat/install.sh --restart`。下面一行是补装后仍找不到脚本时的排查 |
 | `--restart` 提示「未找到 shutdown.sh / startup.sh」 | 脚本改为用 `sh` 调用（脚本无可执行权限也能用），并依次在 `$CATALINA_BASE/bin`、`$CATALINA_HOME/bin`、`TOMCAT_BIN` 找 `shutdown.sh`/`startup.sh`，找不到时回退 `catalina.sh stop/start`。若仍提示，查看 `ls -la /你的tomcat/bin` 与 `ps -ef \| grep [c]atalina`（从进程参数看真实 `catalina.base`），手动执行 `/你的tomcat/bin/shutdown.sh; sleep 2; /你的tomcat/bin/startup.sh`（无执行权限前面加 `sh`），或 `systemctl restart tomcat`。也可 `TOMCAT_BIN=/实际的/tomcat/bin bash deploy/tomcat/install.sh --restart` 只做重启 |
 | 500 报中文乱码 | 确认 WAR 是最新构建（`version.properties`），以及 Tomcat 启动参数 `-Dfile.encoding=UTF-8` |
 | 更新检查失败 | Tomcat 服务器需能访问 `api.github.com`；离线不影响台账功能 |
