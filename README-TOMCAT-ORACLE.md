@@ -30,7 +30,7 @@ personal-ledger-tomcat-oracle-1.5.1/
 └── CHANGELOG.md
 ```
 
-> **部署上下文为 `/xfbiderjc/`**：`install.sh` 把 WAR 部署为 `webapps/xfbiderjc.war`，访问地址 `http://服务器IP:8888/xfbiderjc/`；前端资源与接口在 WAR 内已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此改成 `ROOT.war` 或其他名字部署同样可用。原有的 `webapps/ROOT` 不会被改动。
+> **部署上下文为 `/xfbiderjc/`**：`install.sh` 把 WAR 部署为 `webapps/xfbiderjc.war`，访问地址 `http://服务器IP:8888/xfbiderjc/`（当前对外发布地址：`https://ledger.example.com:9443/xfbiderjc/`）；前端资源与接口在 WAR 内已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此改成 `ROOT.war` 或其他名字部署同样可用。原有的 `webapps/ROOT` 不会被改动。
 >
 > SQL 脚本（建用户/建表）已执行过的话，`install.sh` 不会重复执行或复制 SQL，只负责部署 WAR 与配置。
 
@@ -161,7 +161,8 @@ SELECT USERNAME, ROLE, STATUS FROM APP_USER ORDER BY ID;
 | 应用服务器 | `192.0.2.10`，登录/Tomcat 运行用户 `tomcat` |
 | Tomcat 实例目录 | `/opt/tomcat`，HTTP 端口 `8888` |
 | Oracle | `192.0.2.20:1521/ORCLPDB1`，账号/密码 `ledger / ledger` |
-| 访问地址 | `http://192.0.2.10:8888/xfbiderjc/` |
+| 访问地址（对外发布） | `https://ledger.example.com:9443/xfbiderjc/` |
+| 访问地址（内网直连） | `http://192.0.2.10:8888/xfbiderjc/` |
 
 > 数据库连接已预填在包内 `deploy/tomcat/personal-ledger.properties`，`install.sh` 会自动复制它；**SQL 需事先在数据库执行过，安装脚本不再执行/复制 SQL**。
 
@@ -251,7 +252,15 @@ curl -s http://127.0.0.1:8888/xfbiderjc/api/health
 
 正常返回 `"ok":true`、`"version":"1.5.1"`、`"db":{"ok":true,"schemaVersion":"3",...}`。若返回 503，看返回的 `message`（连接不上 Oracle / 表不存在）以及 `logs/catalina.out`。
 
-浏览器访问 `http://192.0.2.10:8888/xfbiderjc/`，首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。确认防火墙放行 `8888`（见第六节）。
+浏览器访问对外发布地址 `https://ledger.example.com:9443/xfbiderjc/`（内网可直连 `http://192.0.2.10:8888/xfbiderjc/`），首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。若走服务器直连地址，请确认防火墙放行 `8888`（见第六节）。
+
+对外发布健康检查（当前已部署实例应返回 `ok:true`、`version:1.5.1`、`db.ok:true`）：
+
+```bash
+curl -s https://ledger.example.com:9443/xfbiderjc/api/health
+```
+
+> 该地址经反向代理（HTTPS 9443 → Tomcat 8888，保留 `/xfbiderjc` 路径）；应用前端资源与 API 均为相对路径、Cookie Path 按上下文生成，无需为对外域名额外改 WAR 或配置（`session.secure` 留 `false` 时同样可正常登录）。
 
 ---
 
@@ -410,7 +419,7 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 
 | 现象 | 排查 |
 |---|---|
-| 访问 `/` 404 或样式/接口丢失 | 应用部署在 `/xfbiderjc/` 上下文（`webapps/xfbiderjc.war`），请访问 `http://服务器IP:8888/xfbiderjc/`；只有把 WAR 改名为 `ROOT.war` 才走根路径。若 `/xfbiderjc/` 能开但样式 404，说明用的是旧 WAR，请换本包 `xfbiderjc.war`（资源已改相对路径） |
+| 访问 `/` 404 或样式/接口丢失 | 应用部署在 `/xfbiderjc/` 上下文（`webapps/xfbiderjc.war`），请访问 `https://ledger.example.com:9443/xfbiderjc/`（内网 `http://服务器IP:8888/xfbiderjc/`）；只有把 WAR 改名为 `ROOT.war` 才走根路径。若 `/xfbiderjc/` 能开但样式 404，说明用的是旧 WAR，请换本包 `xfbiderjc.war`（资源已改相对路径） |
 | 启动报 `ClassNotFoundException: javax.servlet.http.HttpServlet` 或 `NoClassDefFoundError: javax/servlet/...` | 用了 Tomcat 10/11；请换 **Tomcat 9.x** |
 | `/xfbiderjc/api/health` 503，`无法连接 Oracle` | 检查 Oracle 监听（`lsnrctl status`）、`db.url` 主机/端口/服务名；用 `tnsping` 或 `sqlplus ledger/密码@//127.0.0.1:1521/ORCLPDB1` 验证 |
 | `/xfbiderjc/api/health` 503，`数据表不存在` | 没有以 `ledger` 用户执行 `sql/oracle-schema.sql`，或表建在了别的 schema；确认 `SELECT TABLE_NAME FROM USER_TABLES` 在 `LEDGER` 下有 7 张表 |

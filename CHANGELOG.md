@@ -8,6 +8,7 @@
 - **下载失败可手动选线路**：有新版本时，更新卡片下方新增「备用线路」链接（线路 1～3），桌面端用系统浏览器、网页端用新标签页打开，直接下载对应安装包。
 - **修正「下载最新版」在桌面端的打开方式**：改为在系统浏览器打开下载链接，不再把应用窗口跳到下载地址。
 - **Tomcat + Oracle 部署版（独立部署包）**：同一版本另提供 Tomcat 9 + Oracle 部署包（Java WAR，无需 Node.js / Nginx），兼容 **Oracle 11g 及以上**（建表脚本用序列生成主键，纯普通 SQL，不依赖 12c 专属语法）。
+- **对外发布地址**：文档补充当前发布链接 `https://ledger.example.com:9443/xfbiderjc/`（反向代理 HTTPS 9443 → Tomcat 8888，保留 `/xfbiderjc` 路径；内网直连仍为 `http://192.0.2.10:8888/xfbiderjc/`）。
 - **Tomcat 9 补装支持**：新增 `deploy/tomcat/install-tomcat9.sh`（非 root，可直接补进只有 `conf/`、`webapps/` 的实例目录，只补缺失的 `bin/`、`lib/`、`conf/` 模板，不覆盖已有配置与应用），部署包内置 `apache-tomcat-9.0.98.tar.gz` 离线包，内网可装；README 补充从补装 Tomcat 9 到部署验证的完整步骤。
 - **表空间兼容修正**：`oracle-schema.sql` 中全部 7 张表与 5 个索引显式指定 `TABLESPACE LEDGER_DATA`，解决应用账号默认表空间为 `USERS`、无配额时报 `ORA-01950: no privileges on tablespace 'USERS'`；`oracle-create-user.sql` 与 README 补充已有账号（如 `ledger`）的 `ALTER USER ... DEFAULT TABLESPACE LEDGER_DATA QUOTA UNLIMITED ON LEDGER_DATA;` 修复步骤。
 - **Oracle 数据导入脚本**：新增 `sql/oracle-data.sql`（由 `scripts/export-oracle-data.js` / `npm run db:export-oracle` 从当前 MySQL 导出），包含现有账户（保留密码哈希与权限）、台账 JSON、变更日志；不迁移登录会话，末尾按 `MAX(ID)+1` 重置序列，可重复执行；部署包已一并附带。
