@@ -17,6 +17,7 @@ personal-ledger-tomcat-oracle-1.5.1/
 ├── sql/
 │   ├── oracle-create-user.sql           # 以 SYSDBA 执行：创建 ledger 用户并授权
 │   ├── oracle-schema.sql                # 以 ledger 执行：建 7 张表与索引、写入结构版本
+│   ├── oracle-data.sql                  # 以 ledger 执行：导入当前数据（账号/台账/日志，不含登录会话）
 │   └── oracle-drop.sql                  # 清空重建时使用（危险，会删数据）
 ├── deploy/tomcat/
 │   ├── install.sh                       # 安装脚本：部署 xfbiderjc.war、生成配置（不涉及数据库/SQL）
@@ -112,7 +113,39 @@ SELECT * FROM APP_META;
 > 重复执行 `oracle-schema.sql` 会报表或序列已存在（`ORA-00955`、`ORA-01408` 等）；如需清空重建，先执行 `oracle-drop.sql`（会删除全部数据，慎用），再重跑 `oracle-schema.sql`。
 > 表名、列名在 Oracle 中都是大写（未加引号），Java 端已按此适配。
 
-### 3. 验证 JDBC 连通性（可选）
+### 3. 导入当前数据（oracle-data.sql）
+
+`sql/oracle-data.sql` 由 `scripts/export-oracle-data.js` 从当前本地 MySQL 数据导出（导出时间见脚本头部注释），导入后直接沿用现有账号与台账数据，无需重新创建管理员：
+
+- `APP_META` 1 条；`APP_USER` 3 条（保留原用户名、密码哈希 scrypt、角色与菜单/按钮权限，**密码不变**）
+- `LEDGER_STATE` 2 条（用户 1、12 的台账 JSON，CLOB 按 500 字节分块，内容与当前数据逐字节一致）
+- `CHANGE_LOG` 211 条；`DOC_ITEM`、`CALENDAR_EVENT` 当前为 0 条
+- 不迁移 `USER_SESSION`（31 条登录会话），部署后重新登录即可
+- 当前导出数据不含 `&`，sqlplus 可直接执行；若以后重新导出的数据含 `&`，在 sqlplus 里先执行 `SET DEFINE OFF`
+
+在 `oracle-schema.sql` 已执行成功后，**以应用用户（`ledger` / `ledger`）** 执行：
+
+```bash
+sqlplus ledger/ledger@//192.0.2.20:1521/ORCLPDB1
+SQL> @sql/oracle-data.sql
+```
+
+（DBeaver / Navicat / PL/SQL Developer 可直接打开 `sql/oracle-data.sql` 整段执行；脚本为纯普通 SQL，无 PL/SQL 块和 `/` 分隔符。）
+
+脚本开头会清空 `CHANGE_LOG、CALENDAR_EVENT、DOC_ITEM、LEDGER_STATE、USER_SESSION、APP_USER、APP_META` 再写入，**可重复执行**；末尾把 `APP_USER_SEQ` 重置为 `13`、`CHANGE_LOG_SEQ` 重置为 `220`（均为 `MAX(ID)+1`），之后新增用户/日志不会主键冲突。
+
+验证数据：
+
+```sql
+SELECT COUNT(*) FROM APP_USER;        -- 3
+SELECT COUNT(*) FROM LEDGER_STATE;    -- 2
+SELECT USER_ID, REV, DBMS_LOB.GETLENGTH(PAYLOAD) FROM LEDGER_STATE ORDER BY USER_ID;
+SELECT USERNAME, ROLE, STATUS FROM APP_USER ORDER BY ID;
+```
+
+> 当前数据如有更新，可在项目目录重新生成：`npm run db:export-oracle`（等价 `node scripts/export-oracle-data.js`），再把新的 `sql/oracle-data.sql` 导入 Oracle。`oracle-data.sql` 含密码哈希与个人台账数据，`.gitignore` 已忽略，不进 Git 仓库，只随部署包分发，请妥善保管部署包。
+
+### 4. 验证 JDBC 连通性（可选）
 
 ```bash
 # 用包内自带的 ojdbc8 快速测试（可选，需要 jshell/java）
@@ -171,7 +204,7 @@ cd personal-ledger-tomcat-oracle-1.5.1
 
 ### 步骤 3：确认数据库建表脚本已执行
 
-在数据库侧确认 `sql/oracle-create-user.sql`（SYSDBA）与 `sql/oracle-schema.sql`（`ledger` 用户，表空间 `LEDGER_DATA`）已成功执行；若没执行，按本文第三节初始化 Oracle。**无需在 Tomcat 上重复执行 SQL**。
+在数据库侧确认已按本文第三节执行：`sql/oracle-create-user.sql`（SYSDBA）→ `sql/oracle-schema.sql`（`ledger` 用户，表空间 `LEDGER_DATA`）→ `sql/oracle-data.sql`（导入当前数据）。`oracle-data.sql` 已带现有 3 个账号、2 份台账与变更日志，导入后可直接用原账号密码登录；若跳过数据脚本则是空库，首次访问需创建管理员。**Tomcat 部署时不再执行/复制 SQL**。
 
 ### 步骤 4：执行部署脚本（部署 WAR + 配置 + 端口 8888）
 

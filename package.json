@@ -24,6 +24,7 @@
     "release:win": "node scripts/version.js bump && npm run dist:win",
     "db:init": "node scripts/init-db.js",
     "db:check": "node scripts/check-db.js",
+    "db:export-oracle": "node scripts/export-oracle-data.js",
     "db:backup": "node scripts/backup.js",
     "db:backup:list": "node scripts/backup.js list",
     "db:shell": "node scripts/mysql.js"

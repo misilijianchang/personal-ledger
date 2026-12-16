@@ -28,3 +28,6 @@ deploy/tomcat/personal-ledger.properties
 
 # Tomcat 官方发行包（大文件；随 dist 部署包分发，不进版本库）
 deploy/tomcat/apache-tomcat-*.tar.gz
+
+# 从本地 MySQL 导出的个人数据与密码哈希（不进版本库；随 dist 部署包分发，可用 npm run db:export-oracle 重新生成）
+sql/oracle-data.sql
