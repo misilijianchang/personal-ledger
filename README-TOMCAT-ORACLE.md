@@ -131,10 +131,10 @@ sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 
 脚本行为与注意点：
 
-- 自动探测 `/opt/tomcat`、`/usr/local/tomcat`、`/var/lib/tomcat9`、`/var/lib/tomcat10`、`$HOME/tomcat`、`/opt/apache-tomcat-*`；找不到时请设置 `CATALINA_HOME=/你的/tomcat`（系统包安装可写 `CATALINA_BASE=/var/lib/tomcat9 CATALINA_HOME=/usr/share/tomcat9`）。
+- 自动探测 `/opt/tomcat`、`$HOME/tomcat`、`/opt/tomcat`、`/usr/local/tomcat`、`/var/lib/tomcat9`、`/var/lib/tomcat10`、`$HOME/tomcat`、`/opt/apache-tomcat-*`；找不到时请设置 `CATALINA_HOME=/你的/tomcat`（系统包安装可写 `CATALINA_BASE=/var/lib/tomcat9 CATALINA_HOME=/usr/share/tomcat9`）。
 - 当前用户必须对 `$CATALINA_BASE/webapps` 有写权限，脚本开头会检查并给出提示；不满足就换 Tomcat 运行用户执行（见方式 A）或由管理员处理。
 - SQL/说明文档默认复制到 `$CATALINA_BASE/personal-ledger`（非 root 时，例如 `/opt/tomcat/personal-ledger`；root 时为 `/opt/personal-ledger`），可用 `LEDGER_HOME=/可写目录` 覆盖；目录不可写时跳过复制，不影响部署。
-- 配置文件默认生成在 `$CATALINA_BASE/conf/personal-ledger.properties`。如果 `conf` 目录不可写（如发行版包安装时属 root）：脚本会改写到 `$CATALINA_BASE/personal-ledger.properties`，并自动在 `$CATALINA_BASE/bin/setenv.sh` 追加 `-Dledger.config=该文件`；若 `bin` 也不可写，按脚本提示由管理员在启动参数中加上 `-Dledger.config=...`。
+- 配置文件默认生成在 `$CATALINA_BASE/conf/personal-ledger.properties`：若部署包同目录提供了已填好数据库连接的 `deploy/tomcat/personal-ledger.properties`（本机部署包内含，不进 Git 仓库），脚本会优先复制它；没有则用 `.example` 模板。若该文件已存在则保留不动，但检测到模板占位值（`127.0.0.1` / `ledger`）时会提示修改。如果 `conf` 目录不可写（如发行版包安装时属 root）：脚本会改写到 `$CATALINA_BASE/personal-ledger.properties`，并自动在 `$CATALINA_BASE/bin/setenv.sh` 追加 `-Dledger.config=该文件`；若 `bin` 也不可写，按脚本提示由管理员在启动参数中加上 `-Dledger.config=...`。
 - `lib/ojdbc8.jar` 仅在 `$CATALINA_HOME/lib` 可写且尚无该文件时复制；不可写会跳过（WAR 内已自带驱动，直连模式不受影响；日后用 JNDI 连接池时由管理员手动复制）。
 - 旧的 `webapps/xfbiderjc`、`xfbiderjc.war` 会备份到 `$CATALINA_BASE/webapps-backup/<时间戳>/`（该目录不可写时改存到 `~/personal-ledger-webapps-backup/`）；原 `webapps/ROOT` 不动。
 - 不再复制 `sql/`、也不打印数据库初始化步骤（SQL 需事先在数据库执行；安装脚本只部署 WAR 和配置）。

@@ -14,7 +14,7 @@
 #   注：SQL 脚本（建用户/建表）需事先在数据库执行，本脚本不涉及数据库操作。
 #
 # 可选环境变量：
-#   CATALINA_HOME   Tomcat 安装目录（未设置时自动探测 /opt/tomcat、/usr/local/tomcat 等）
+#   CATALINA_HOME   Tomcat 安装目录（未设置时自动探测 /opt/tomcat、/opt/tomcat、/usr/local/tomcat 等）
 #   CATALINA_BASE   默认等于 CATALINA_HOME（发行版包安装时可能是 /var/lib/tomcat9）
 #   LEDGER_HOME     说明文档存放目录；root 运行默认 /opt/personal-ledger，
 #                   非 root 运行默认 $CATALINA_BASE/personal-ledger
@@ -22,6 +22,7 @@
 # 做三件事：
 #   1. 把 WAR 部署为 $CATALINA_BASE/webapps/xfbiderjc.war（旧 xfbiderjc 先备份）
 #   2. 如不存在则生成 ${catalina.base}/conf/personal-ledger.properties（保留已有配置）
+#      优先使用同目录下已填好的 personal-ledger.properties，没有才用 .example 模板
 #   3. 复制 ojdbc8.jar 到 Tomcat lib（JNDI 连接池可选；WAR 已内置驱动，直连模式不需要）
 #
 # 安装前检查：当前用户对 $CATALINA_BASE/webapps 是否有写权限。
@@ -48,7 +49,7 @@ RUN_USER="$(id -un)"
 # ---------- 1. 定位 Tomcat 目录 ----------
 TOMCAT_BASE="${CATALINA_BASE:-${CATALINA_HOME:-}}"
 if [ -z "$TOMCAT_BASE" ]; then
-  for cand in /opt/tomcat /usr/local/tomcat /var/lib/tomcat9 /var/lib/tomcat10 "$HOME/tomcat"; do
+  for cand in /opt/tomcat "$HOME/tomcat" /opt/tomcat /usr/local/tomcat /var/lib/tomcat9 /var/lib/tomcat10 "$HOME/tomcat"; do
     if [ -d "$cand/webapps" ]; then TOMCAT_BASE="$cand"; break; fi
   done
   for cand in /opt/apache-tomcat-*; do
@@ -68,6 +69,12 @@ fi
 
 # 配置目录（Java 端固定读取 ${catalina.base}/conf/personal-ledger.properties）
 CONF_DIR="$TOMCAT_BASE/conf"
+# 已填好数据库信息的配置优先；没有则用模板（占位值）
+if [ -f "$SCRIPT_DIR/personal-ledger.properties" ]; then
+  CONF_TEMPLATE="$SCRIPT_DIR/personal-ledger.properties"
+else
+  CONF_TEMPLATE="$SCRIPT_DIR/personal-ledger.properties.example"
+fi
 if [ ! -d "$CONF_DIR" ]; then
   warn "未找到 $CONF_DIR（当前 CATALINA_BASE=$TOMCAT_BASE）。若为发行版包安装，请确认 conf 软链或设置 CATALINA_BASE。"
 fi
@@ -126,14 +133,22 @@ say "已部署 $TOMCAT_BASE/webapps/$APP_NAME.war"
 CONF_READY=1
 if [ -f "$CONF_FILE" ]; then
   say "保留已有配置 $CONF_FILE"
+  if grep -Eq '^db\.(url=.*127\.0\.0\.1|user=ledger)' "$CONF_FILE" 2>/dev/null; then
+    warn "检测到 $CONF_FILE 还是模板占位值（127.0.0.1 / ledger），请改成实际数据库地址与账号，否则无法连接 Oracle"
+  fi
 elif [ -d "$CONF_DIR" ] && [ -w "$CONF_DIR" ]; then
-  install -m 640 "$SCRIPT_DIR/personal-ledger.properties.example" "$CONF_FILE"
+  install -m 640 "$CONF_TEMPLATE" "$CONF_FILE"
   # root 运行时把配置交给 Tomcat 目录属主，避免 Tomcat 用户读不到
   if [ "$IS_ROOT" -eq 1 ]; then
     WEB_OWNER="$(stat -c '%U:%G' "$TOMCAT_BASE/webapps" 2>/dev/null || true)"
     [ -n "$WEB_OWNER" ] && chown "$WEB_OWNER" "$CONF_FILE" 2>/dev/null || true
   fi
-  say "已生成 $CONF_FILE（请修改 db.url / db.user / db.password）"
+  if [ "$CONF_TEMPLATE" != "$SCRIPT_DIR/personal-ledger.properties.example" ]; then
+    say "已生成 $CONF_FILE（使用包内已填好的数据库配置）"
+  else
+    say "已生成 $CONF_FILE（请修改 db.url / db.user / db.password）"
+  fi
+  grep -E '^(db\.url|db\.user)=' "$CONF_FILE" 2>/dev/null | sed 's/^/        /' || true
 else
   # conf 目录不可写（如发行版包安装时 conf 属 root）：改写到 CATALINA_BASE（或家目录），
   # 并用 -Dledger.config=... 告诉应用（写入 $CATALINA_BASE/bin/setenv.sh，Tomcat 启动时会自动 source）。
@@ -145,7 +160,7 @@ else
     FALLBACK_CONF="$HOME/personal-ledger.properties"
   fi
   if [ -n "$FALLBACK_CONF" ]; then
-    [ -f "$FALLBACK_CONF" ] || install -m 600 "$SCRIPT_DIR/personal-ledger.properties.example" "$FALLBACK_CONF"
+    [ -f "$FALLBACK_CONF" ] || install -m 600 "$CONF_TEMPLATE" "$FALLBACK_CONF"
     CONF_FILE="$FALLBACK_CONF"
     SETENV="$TOMCAT_BASE/bin/setenv.sh"
     if [ -d "$TOMCAT_BASE/bin" ] && [ -w "$TOMCAT_BASE/bin" ]; then
@@ -187,7 +202,7 @@ fi
 echo
 say "部署完成。接下来："
 if [ "$CONF_READY" -eq 1 ]; then
-  echo "  1) 编辑配置：$CONF_FILE（db.password 与 oracle-create-user.sql 中一致）"
+  echo "  1) 确认配置：$CONF_FILE（核对 db.url / db.user / db.password）"
   echo "       vi $CONF_FILE"
 else
   echo "  1) 配置尚未生成，请按上面提示由管理员创建 $CONF_DIR/personal-ledger.properties"
@@ -195,7 +210,7 @@ fi
 echo "  2) 重启 Tomcat（以 Tomcat 运行用户执行，无需 sudo）："
 echo "       $TOMCAT_BASE/bin/shutdown.sh ; sleep 2 ; $TOMCAT_BASE/bin/startup.sh"
 echo "     （若为 systemd 管理：systemctl restart tomcat / tomcat9，或由管理员执行）"
-echo "  3) 验证：curl http://127.0.0.1:8080/$APP_NAME/api/health"
+echo "  3) 验证（把 8080 换成你的 Tomcat 端口）：curl -s http://127.0.0.1:8080/$APP_NAME/api/health"
 echo "  4) 浏览器访问 http://服务器IP:8080/$APP_NAME/ ，首次会引导创建管理员"
 echo "     （原 webapps/ROOT 未改动；若想用根路径访问，可把 xfbiderjc.war 改名为 ROOT.war 重启，路径同样可用）"
 echo

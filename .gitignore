@@ -22,3 +22,6 @@ desktop/build-info.json
 
 # Tomcat 构建依赖（可由 tomcat/build.sh 自动下载）
 tomcat/lib/*.jar
+
+# 本地部署配置（含数据库密码，不进版本库；install.sh 优先使用）
+deploy/tomcat/personal-ledger.properties
