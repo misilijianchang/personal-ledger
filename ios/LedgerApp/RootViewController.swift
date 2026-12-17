@@ -87,6 +87,11 @@ final class RootViewController: UIViewController {
         // 页面自己处理刘海：CSS 用 --sat/--sab（原生注入，兜底 env()），WebView 不再二次内缩
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.backgroundColor = Self.bg
+        // 固定比例：关闭 WKWebView 的捏合缩放（与网页 viewport / touch-action 双保险）
+        webView.scrollView.pinchGestureRecognizer?.isEnabled = false
+        webView.scrollView.bouncesZoom = false
+        webView.scrollView.minimumZoomScale = 1
+        webView.scrollView.maximumZoomScale = 1
 
         let refresh = UIRefreshControl()
         refresh.tintColor = Self.brand

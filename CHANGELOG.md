@@ -72,3 +72,15 @@
 - 新增应用上传包：`dist/tomcat/xfbiderjc-1.5.1.zip`、`dist/tomcat/xfbiderjc-1.5.1.tar.gz`（解压即得 `xfbiderjc/`，直接放进 `webapps/`）
 - `deploy/tomcat/install.sh` 优先部署展开目录：备份旧 `webapps/xfbiderjc`，移走旧 `webapps/xfbiderjc.war`（避免 Tomcat 再从 WAR 重新解压覆盖），复制新目录；旧 WAR 包仍兼容
 - 部署包内改为直接包含 `xfbiderjc/` 目录，不再包含 `xfbiderjc.war`
+
+## 2026-12-17 手机端禁止放大（固定比例）
+- `public/index.html` viewport 增加 `minimum-scale=1.0, maximum-scale=1.0, user-scalable=no`
+- `public/assets/css/app.css` 对 `html`、`body` 及其子元素设置 `touch-action: pan-x pan-y`，禁止双指/双击缩放
+- `public/assets/js/boot.js` 拦截 `gesturestart/gesturechange/gestureend` 与多指 `touchmove`
+- iOS 壳 `RootViewController.swift` 关闭 `WKWebView` 的 `pinchGestureRecognizer`、`bouncesZoom`，缩放比例固定为 1（需重装新版 IPA 才对该壳生效）
+
+## 2026-12-17 手机端禁止放大（固定比例）
+- `public/index.html` viewport 增加 `minimum-scale=1.0, maximum-scale=1.0, user-scalable=no`
+- `public/assets/css/app.css` 对 `html`、`body` 及其子元素设置 `touch-action: pan-x pan-y`，禁止双指/双击缩放
+- `public/assets/js/boot.js` 拦截 `gesturestart/gesturechange/gestureend` 与多指 `touchmove`
+- iOS 壳 `RootViewController.swift` 关闭 `WKWebView` 的 `pinchGestureRecognizer`、`bouncesZoom`，缩放比例固定为 1（需重装新版 IPA 才对该壳生效）

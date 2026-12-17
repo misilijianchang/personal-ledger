@@ -55,3 +55,14 @@
     load();
   }
 })();
+
+/* 禁止手机端缩放：页面固定比例，双指捏合与手势缩放一律拦截 */
+(function () {
+  function block(e) { if (e.cancelable) e.preventDefault(); }
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
+    document.addEventListener(n, block, { passive: false });
+  });
+  document.addEventListener('touchmove', function (e) {
+    if (e.touches && e.touches.length > 1) block(e);
+  }, { passive: false });
+})();

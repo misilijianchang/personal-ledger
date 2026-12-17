@@ -1604,8 +1604,10 @@
   }
 
   /* ================= 移动端 / 安装到主屏幕 ================= */
-  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-  body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:pan-x pan-y;-ms-touch-action:pan-x pan-y}
+  body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent;touch-action:pan-x pan-y;-ms-touch-action:pan-x pan-y}
+  /* 禁止手机端缩放：所有元素只允许平移/滚动，双指与双击都不放大 */
+  body *{touch-action:pan-x pan-y;-ms-touch-action:pan-x pan-y}
 
   /* 刘海与底部手势区（配合 viewport-fit=cover）：统一用 --sat / --sab，
      这样原生侧可以按真机 safeAreaInsets 覆盖，不必依赖 WKWebView 是否给出 env() */
