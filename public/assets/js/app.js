@@ -2903,6 +2903,26 @@
 
   var currentPage = 'home';
 
+  function isMobileUI() {
+    return window.innerWidth <= 1080;
+  }
+
+  /* 手机端顶部标题（参考同花顺的页面标题栏） */
+  var MOB_TITLES = {
+    home: '首页', calc: '试算', loans: '贷款', cash: '现金', calendar: '日程',
+    'docs-save': '资料 · 文档', 'docs-test': '资料 · 测试', 'docs-env': '资料 · 环境',
+    'settings-home': '我的', 'settings-update': '版本与更新', 'settings-skin': '皮肤外观',
+    'settings-backup': '备份与恢复', 'settings-perms': '菜单与按钮', 'settings-account': '账户与数据',
+    'settings-mobile': '手机端', 'settings-users': '用户管理'
+  };
+
+  function updateMobTitle(name) {
+    var el = $('mobPageTitle');
+    if (!el) return;
+    var t = MOB_TITLES[name] || (name.indexOf('docs-') === 0 ? '资料' : name.indexOf('settings-') === 0 ? '我的' : '首页');
+    el.textContent = t;
+  }
+
   /* 窄屏横向导航：让当前页签滚到可视区中间 */
   function centerActiveTab() {
     var nav = $('tabs');
@@ -2919,15 +2939,19 @@
 
   function switchPage(name) {
     if (name === 'docs') name = lastDocPage;
-    if (name === 'settings') name = lastSetPage || 'settings-update';
+    if (name === 'settings') name = isMobileUI() ? 'settings-home' : (lastSetPage || 'settings-update');
+    if (name === 'settings-home' && !isMobileUI()) name = 'settings-update';
     if (!permOn('menus', pageMenu(name))) {
       var first = MENU_META.filter(function (m) { return permOn('menus', m.key); })[0];
       if (!first) return;
-      name = first.key === 'docs' ? lastDocPage : first.key === 'settings' ? (lastSetPage || 'settings-update') : first.key;
+      name = first.key === 'docs' ? lastDocPage
+        : first.key === 'settings' ? (isMobileUI() ? 'settings-home' : (lastSetPage || 'settings-update'))
+        : first.key;
     }
 
     var isSet = name.indexOf('settings-') === 0;
     currentPage = name;
+    updateMobTitle(name);
     if (name.indexOf('docs-') !== 0) groupOpen = false;
     if (!isSet) setGroupOpen = false;
     document.querySelectorAll('#tabs .tab').forEach(function (b) {
@@ -3133,6 +3157,11 @@
         if (b.classList.contains('tab-group')) {
           var menu = b.getAttribute('data-menu');
           if (menu === 'settings') {
+            if (isMobileUI()) {
+              setGroupOpen = true;
+              switchPage('settings-home');
+              return;
+            }
             var inSet = currentPage.indexOf('settings-') === 0;
             if (inSet && window.innerWidth > 1080) {
               setGroupOpen = !setGroupOpen;
@@ -4419,11 +4448,16 @@
   /* 只显示当前设置分类面板，并同步二级菜单高亮 */
   function syncSetPanel() {
     var active = currentPage.indexOf('settings-') === 0 ? currentPage : (lastSetPage || 'settings-update');
-    if (active === 'settings-users' && !(auth.authed && auth.role === 'admin')) active = 'settings-update';
+    if (active === 'settings-users' && !(auth.authed && auth.role === 'admin')) {
+      active = isMobileUI() ? 'settings-home' : 'settings-update';
+    }
+    if (active === 'settings-home' && !isMobileUI()) active = 'settings-update';
     lastSetPage = active;
     document.querySelectorAll('#page-settings .set-panel').forEach(function (p) {
       p.hidden = p.id !== 'set-' + active.slice('settings-'.length);
     });
+    var tabsBar = $('setTabs');
+    if (tabsBar) tabsBar.hidden = active === 'settings-home';
     document.querySelectorAll('.set-tab,.sub-tab').forEach(function (b) {
       var pg = b.getAttribute('data-page');
       if (pg && pg.indexOf('settings-') === 0) b.classList.toggle('on', pg === active);
@@ -4467,23 +4501,35 @@
   function renderWho() {
     var el = $('setWho');
     if (!el) return;
-    el.textContent = (auth.role === 'admin' ? '管理员' : '普通用户') + ' · ' + (auth.username || '—');
+    var roleText = auth.role === 'admin' ? '管理员' : '普通用户';
+    var uname = auth.username || '—';
+    var initial = (String(auth.username || '账').trim().charAt(0) || '账').toUpperCase();
+    el.textContent = roleText + ' · ' + uname;
     var ava = $('setWhoAva');
-    if (ava) ava.textContent = (String(auth.username || '账').trim().charAt(0) || '账').toUpperCase();
+    if (ava) ava.textContent = initial;
+    var mWho = $('mobMeWho');
+    if (mWho) mWho.textContent = auth.username || '未登录';
+    var mSub = $('mobMeSub');
+    if (mSub) mSub.textContent = roleText + ' · 个人资金台账';
+    var mAva = $('mobMeAva');
+    if (mAva) mAva.textContent = initial;
+    var mVer = $('mobMeVer');
+    if (mVer) { var now = $('updNow'); if (now && now.textContent) mVer.textContent = now.textContent; }
   }
 
   function renderUserAdmin(force) {
     var card = $('userAdminCard');
     if (!card) return;
     var isAdmin = auth.authed && auth.role === 'admin';
-    var t1 = $('subSettingsUsers'), t2 = $('setTabUsers');
+    var t1 = $('subSettingsUsers'), t2 = $('setTabUsers'), t3 = $('mobMenuUsers');
     if (t1) t1.hidden = !isAdmin;
     if (t2) t2.hidden = !isAdmin;
+    if (t3) t3.hidden = !isAdmin;
     renderWho();
     if (!isAdmin) {
       if (currentPage === 'settings-users') {
-        currentPage = 'settings-update';
-        lastSetPage = 'settings-update';
+        currentPage = isMobileUI() ? 'settings-home' : 'settings-update';
+        lastSetPage = currentPage;
         syncSetPanel();
         syncGroup();
       }
@@ -4727,11 +4773,21 @@
       });
     });
 
+    var meOut = $('mobMeLogout');
+    if (meOut) meOut.addEventListener('click', function () { var b = $('btnLogout'); if (b) b.click(); });
+
     document.addEventListener('click', function (e) {
       var t = e.target;
 
       var skinBtn = t.closest('[data-skin-key]');
       if (skinBtn) { applySkin(skinBtn.getAttribute('data-skin-key')); return; }
+
+      var setGo = t.closest('[data-set-go]');
+      if (setGo) {
+        setGroupOpen = true;
+        switchPage(setGo.getAttribute('data-set-go'));
+        return;
+      }
 
       var go = t.closest('[data-goto]');
       if (go) { switchPage(go.getAttribute('data-goto')); return; }
@@ -4953,6 +5009,16 @@
     setSync('idle');
     bootSession().then(function (ok) {
       if (!ok) setSync('locked');
+    });
+
+    // 窗口跨过手机断点时：桌面端不显示手机端「我的」总览页
+    var wasMobile = isMobileUI();
+    window.addEventListener('resize', function () {
+      var now = isMobileUI();
+      if (now === wasMobile) return;
+      wasMobile = now;
+      if (!now && currentPage === 'settings-home') switchPage('settings-update');
+      else if (now && currentPage.indexOf('settings-') === 0) updateMobTitle(currentPage);
     });
 
     // 关页面/切后台前，把还没写回数据库的改动补一次
