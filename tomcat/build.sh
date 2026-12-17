@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# 构建 Tomcat WAR（Java 8 编译，无 Maven 依赖）
+# 构建 Tomcat 展开式 Web 应用（Java 8 编译，无 Maven 依赖）
 # 用法（在项目根目录或任意目录）：bash tomcat/build.sh
-# 产物：dist/tomcat/xfbiderjc.war（WAR 内资源与接口按相对路径适配，可部署为任意上下文，如 /xfbiderjc/）
+# 产物：dist/tomcat/xfbiderjc/（已解压好的应用目录，直接整个上传到 Tomcat 的 webapps/ 即可，不再需要 WAR）
+#       资源与接口已按相对路径适配，可部署为任意上下文，如 /xfbiderjc/
+#       可选参数 --war：额外生成 dist/tomcat/xfbiderjc.war（默认不生成）
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -14,7 +16,13 @@ LIB_DIR="tomcat/lib"
 BUILD_DIR=".workbuddy/tmp/jbuild"
 WAR_DIR="$BUILD_DIR/war"
 OUT_DIR="dist/tomcat"
-WAR_FILE="$OUT_DIR/xfbiderjc.war"
+APP_NAME="xfbiderjc"
+APP_DIR="$OUT_DIR/$APP_NAME"
+WAR_FILE="$OUT_DIR/$APP_NAME.war"
+WANT_WAR=0
+for arg in "$@"; do
+  [ "$arg" = "--war" ] && WANT_WAR=1
+done
 
 SERVLET_JAR="$LIB_DIR/javax.servlet-api-4.0.1.jar"
 OJDCB_JAR="$LIB_DIR/ojdbc8-19.3.0.0.jar"
@@ -89,7 +97,18 @@ fi
 echo "[build] 打包 Oracle JDBC 驱动"
 cp "$OJDCB_JAR" "$WAR_DIR/WEB-INF/lib/ojdbc8.jar"
 
-echo "[build] 生成 WAR"
-jar -cf "$WAR_FILE" -C "$WAR_DIR" .
-echo "[build] 完成：$WAR_FILE"
-ls -lh "$WAR_FILE"
+if [ "$WANT_WAR" -eq 1 ]; then
+  echo "[build] 生成 WAR（--war）"
+  jar -cf "$WAR_FILE" -C "$WAR_DIR" .
+  ls -lh "$WAR_FILE"
+else
+  rm -f "$WAR_FILE"
+fi
+
+echo "[build] 输出展开式应用目录（直接上传到 webapps/）"
+rm -rf "$APP_DIR"
+mkdir -p "$APP_DIR"
+cp -a "$WAR_DIR/." "$APP_DIR/"
+echo "[build] 完成：$APP_DIR"
+du -sh "$APP_DIR"
+ls "$APP_DIR"

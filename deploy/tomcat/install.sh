@@ -8,7 +8,7 @@
 # 也可以用 root 执行（脚本会把生成的配置交给 Tomcat 属主）：
 #   sudo CATALINA_HOME=/opt/tomcat bash deploy/tomcat/install.sh
 #
-# 部署目标：webapps/xfbiderjc.war（上下文路径 /xfbiderjc/）
+# 部署目标：webapps/xfbiderjc/（展开式应用目录，上下文路径 /xfbiderjc/；兼容旧的 xfbiderjc.war）
 #   访问地址：http://服务器IP:8888/xfbiderjc/（脚本默认把 HTTP Connector 端口改为 8888）
 #   已有的 ROOT 应用不会被改动或删除。
 #   注：SQL 脚本（建用户/建表）需事先在数据库执行，本脚本不涉及数据库操作。
@@ -22,10 +22,10 @@
 #                   传 TOMCAT_PORT=keep 不修改，或传其他端口如 8080）
 #
 # 做四件事：
-#   1. 把 WAR 部署为 $CATALINA_BASE/webapps/xfbiderjc.war（旧 xfbiderjc 先备份）
+#   1. 把包内展开式目录 xfbiderjc/ 复制为 $CATALINA_BASE/webapps/xfbiderjc（旧 xfbiderjc 与旧 .war 先备份移走）
 #   2. 如不存在则生成 ${catalina.base}/conf/personal-ledger.properties（保留已有配置）
 #      优先使用同目录下已填好的 personal-ledger.properties，没有才用 .example 模板
-#   3. 复制 ojdbc8.jar 到 Tomcat lib（JNDI 连接池可选；WAR 已内置驱动，直连模式不需要）
+#   3. 复制 ojdbc8.jar 到 Tomcat lib（JNDI 连接池可选；应用已内置驱动，直连模式不需要）
 #   4. 把 ${catalina.base}/conf/server.xml 中 HTTP Connector 端口调整为 TOMCAT_PORT（默认 8888）
 #
 # 安装前检查：当前用户对 $CATALINA_BASE/webapps 是否有写权限。
@@ -38,6 +38,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 APP_NAME="xfbiderjc"
+# 优先使用展开目录（新方式）；找不到时回退旧的 WAR
+DIR_SRC="$SRC_DIR/$APP_NAME"
+[ -d "$DIR_SRC" ] || DIR_SRC=""
 WAR_SRC="$SRC_DIR/$APP_NAME.war"
 [ -f "$WAR_SRC" ] || WAR_SRC="$SRC_DIR/personal-ledger.war"
 
@@ -93,7 +96,7 @@ if [ -z "${CATALINA_HOME:-}" ] && [ "$TOMCAT_BASE" = "/var/lib/tomcat9" ] && [ -
   TOMCAT_HOME=/usr/share/tomcat9
 fi
 
-[ -f "$WAR_SRC" ] || die "找不到 $SRC_DIR/$APP_NAME.war（或 personal-ledger.war），请在解压后的部署包根目录执行"
+[ -d "${DIR_SRC:-}" ] || [ -f "$WAR_SRC" ] || die "找不到部署内容：$SRC_DIR/$APP_NAME/（展开目录）或 $SRC_DIR/$APP_NAME.war，请在解压后的部署包根目录执行"
 
 # 配置目录（Java 端固定读取 ${catalina.base}/conf/personal-ledger.properties）
 CONF_DIR="$TOMCAT_BASE/conf"
@@ -188,8 +191,7 @@ else
   warn "当前用户 $RUN_USER 无法写入文档目录 $APP_HOME，跳过复制（不影响本次部署）"
 fi
 
-# ---------- 4. 部署 WAR 为 xfbiderjc.war ----------
-say "部署 WAR 为 $APP_NAME.war（上下文路径 /$APP_NAME/）"
+# ---------- 4. 部署应用到 webapps/xfbiderjc ----------
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_ROOT="$TOMCAT_BASE/webapps-backup"
 if ! mkdir -p "$BACKUP_ROOT/$STAMP" 2>/dev/null; then
@@ -200,15 +202,25 @@ fi
 BACKUP_DIR="$BACKUP_ROOT/$STAMP"
 if [ -d "$TOMCAT_BASE/webapps/$APP_NAME" ]; then
   mv "$TOMCAT_BASE/webapps/$APP_NAME" "$BACKUP_DIR/$APP_NAME.exploded"
-  say "已备份原有 $APP_NAME 解压目录到 $BACKUP_DIR/$APP_NAME.exploded"
+  say "已备份原有 $APP_NAME 目录到 $BACKUP_DIR/$APP_NAME.exploded"
 fi
 if [ -f "$TOMCAT_BASE/webapps/$APP_NAME.war" ]; then
   mv "$TOMCAT_BASE/webapps/$APP_NAME.war" "$BACKUP_DIR/$APP_NAME.war"
-  say "已备份原有 $APP_NAME.war 到 $BACKUP_DIR/$APP_NAME.war"
+  say "已移走原有 $APP_NAME.war 到 $BACKUP_DIR/$APP_NAME.war（改用展开目录部署，避免 Tomcat 再从 WAR 重新解压覆盖）"
 fi
-cp "$WAR_SRC" "$TOMCAT_BASE/webapps/$APP_NAME.war"
-chmod 644 "$TOMCAT_BASE/webapps/$APP_NAME.war"
-say "已部署 $TOMCAT_BASE/webapps/$APP_NAME.war"
+if [ -n "$DIR_SRC" ]; then
+  say "部署展开目录 $APP_NAME/（上下文路径 /$APP_NAME/）"
+  mkdir -p "$TOMCAT_BASE/webapps/$APP_NAME"
+  cp -a "$DIR_SRC/." "$TOMCAT_BASE/webapps/$APP_NAME/"
+  say "已部署 $TOMCAT_BASE/webapps/$APP_NAME/"
+elif [ -f "$WAR_SRC" ]; then
+  say "部署 WAR 为 $APP_NAME.war（上下文路径 /$APP_NAME/）"
+  cp "$WAR_SRC" "$TOMCAT_BASE/webapps/$APP_NAME.war"
+  chmod 644 "$TOMCAT_BASE/webapps/$APP_NAME.war"
+  say "已部署 $TOMCAT_BASE/webapps/$APP_NAME.war"
+else
+  die "部署内容不存在：$SRC_DIR/$APP_NAME/ 与 $SRC_DIR/$APP_NAME.war 均未找到"
+fi
 
 # ---------- 5. 生成/保留配置文件 ----------
 CONF_READY=1
@@ -276,7 +288,7 @@ if [ -f "$SRC_DIR/lib/ojdbc8.jar" ] && [ -d "$TOMCAT_HOME/lib" ]; then
     chmod 644 "$TOMCAT_HOME/lib/ojdbc8.jar"
     say "已复制 ojdbc8.jar 到 $TOMCAT_HOME/lib（JNDI 连接池可选使用）"
   else
-    say "跳过复制 ojdbc8.jar 到 $TOMCAT_HOME/lib（当前用户无写权限；WAR 已自带驱动，直连模式不受影响；日后用 JNDI 连接池时由管理员 cp 过去即可）"
+    say "跳过复制 ojdbc8.jar 到 $TOMCAT_HOME/lib（当前用户无写权限；应用已自带驱动，直连模式不受影响；日后用 JNDI 连接池时由管理员 cp 过去即可）"
   fi
 fi
 
@@ -293,7 +305,7 @@ echo "       $TOMCAT_BASE/bin/shutdown.sh ; sleep 2 ; $TOMCAT_BASE/bin/startup.s
 echo "     （若 bin 下没有 shutdown.sh/startup.sh，改用 bin/catalina.sh stop/start，或 systemctl restart tomcat）"
 echo "  3) 验证：curl -s http://127.0.0.1:${PORT_HINT}/$APP_NAME/api/health"
 echo "  4) 浏览器访问 http://服务器IP:${PORT_HINT}/$APP_NAME/ ，首次会引导创建管理员"
-echo "     （原 webapps/ROOT 未改动；若想用根路径访问，可把 xfbiderjc.war 改名为 ROOT.war 重启，路径同样可用）"
+echo "     （原 webapps/ROOT 未改动；若想用根路径访问，可把 webapps/xfbiderjc 改名为 ROOT 并移走 ROOT.war 后重启）"
 echo
 
 # ---------- 7. 可选重启 ----------

@@ -66,3 +66,9 @@
 - **数据目录可配置**：`%APPDATA%\资金台账\config.json` 可通过 `ledgerHome` 复用命令行版已有数据。
 - **iOS 未签名包**：GitHub Actions 自动构建 ipa，支持安全区自适应与服务器地址配置。
 - 核心台账能力：房贷利率试算、我的贷款、逐月现金流、资料与日程、备份与恢复、多用户与权限。
+
+## 2026-12-17 部署方式改为展开目录（不再需要 WAR）
+- `tomcat/build.sh` 默认产物改为 `dist/tomcat/xfbiderjc/` 展开式应用目录（`--war` 才额外生成 WAR）
+- 新增应用上传包：`dist/tomcat/xfbiderjc-1.5.1.zip`、`dist/tomcat/xfbiderjc-1.5.1.tar.gz`（解压即得 `xfbiderjc/`，直接放进 `webapps/`）
+- `deploy/tomcat/install.sh` 优先部署展开目录：备份旧 `webapps/xfbiderjc`，移走旧 `webapps/xfbiderjc.war`（避免 Tomcat 再从 WAR 重新解压覆盖），复制新目录；旧 WAR 包仍兼容
+- 部署包内改为直接包含 `xfbiderjc/` 目录，不再包含 `xfbiderjc.war`

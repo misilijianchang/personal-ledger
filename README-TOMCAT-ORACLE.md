@@ -1,9 +1,9 @@
 # 个人资金台账管家 · Tomcat + Oracle 部署说明
 
-本包是 **纯 Java Web（WAR）+ Oracle** 版本，不需要 Node.js、不需要 Nginx、不需要 MySQL：
+本包是 **纯 Java Web（Tomcat 展开目录）+ Oracle** 版本，不需要 Node.js、不需要 Nginx、不需要 MySQL：
 
-- 后端由 Node/Express 重写为 Java 8 Servlet + JDBC，打成标准 WAR，由 **Tomcat 9** 直接提供页面与 `/api` 接口
-- 数据库由 MySQL 换为 **Oracle 11g 及以上**（11g / 12c / 19c / 21c 均可；JDBC 驱动 `ojdbc8` 已打进 WAR，开箱即用）
+- 后端由 Node/Express 重写为 Java 8 Servlet + JDBC，以**已解压的目录**形式提供，由 **Tomcat 9** 直接提供页面与 `/api` 接口（不再需要 WAR 包）
+- 数据库由 MySQL 换为 **Oracle 11g 及以上**（11g / 12c / 19c / 21c 均可；JDBC 驱动 `ojdbc8` 已内置在 `WEB-INF/lib/`，开箱即用）
 - 前端页面与交互保持原样（仅把界面里「MySQL / Node 服务」等文案改为「Oracle / Tomcat 服务」），接口路径与 JSON 结构保持兼容
 - 密码仍使用 scrypt 加盐哈希，已实现与旧版 Node 完全一致的 scrypt 算法，可直接校验旧版数据库里的密码哈希
 
@@ -11,7 +11,7 @@
 
 ```
 personal-ledger-tomcat-oracle-1.5.1/
-├── xfbiderjc.war                        # 可直接部署的 WAR（含前端、Java 后端、ojdbc8）；上下文路径 /xfbiderjc/
+├── xfbiderjc/                           # 已解压好的应用目录（前端、Java 后端、ojdbc8）；整个文件夹上传到 webapps/ 即可；上下文路径 /xfbiderjc/
 ├── lib/ojdbc8.jar                       # Oracle JDBC 驱动副本（配置 JNDI 连接池时用到）
 ├── lib/ojdbc6-11.2.0.4.jar              # 备用驱动：仅当老版本 11g 与 ojdbc8 不兼容时替换使用
 ├── sql/
@@ -20,7 +20,7 @@ personal-ledger-tomcat-oracle-1.5.1/
 │   ├── oracle-data.sql                  # 以 ledger 执行：导入当前数据（账号/台账/日志，不含登录会话）
 │   └── oracle-drop.sql                  # 清空重建时使用（危险，会删数据）
 ├── deploy/tomcat/
-│   ├── install.sh                       # 安装脚本：部署 xfbiderjc.war、生成配置（不涉及数据库/SQL）
+│   ├── install.sh                       # 安装脚本：部署展开目录 xfbiderjc/、生成配置（不涉及数据库/SQL）
 │   ├── install-tomcat9.sh               # 补装 Tomcat 9 程序（缺 bin/lib 或新机器；优先用包内离线包）
 │   ├── apache-tomcat-9.0.98.tar.gz      # Tomcat 9.0.98 官方发行包（离线补装用；Apache-2.0 许可）
 │   ├── personal-ledger.properties.example  # 数据库连接等配置模板
@@ -30,18 +30,18 @@ personal-ledger-tomcat-oracle-1.5.1/
 └── CHANGELOG.md
 ```
 
-> **部署上下文为 `/xfbiderjc/`**：`install.sh` 把 WAR 部署为 `webapps/xfbiderjc.war`，访问地址 `http://服务器IP:8888/xfbiderjc/`（当前对外发布地址：`https://ledger.example.com:9443/xfbiderjc/`）；前端资源与接口在 WAR 内已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此改成 `ROOT.war` 或其他名字部署同样可用。原有的 `webapps/ROOT` 不会被改动。
+> **部署上下文为 `/xfbiderjc/`**：把 `xfbiderjc/` 文件夹放到 `webapps/xfbiderjc/` 即可，访问地址 `http://服务器IP:8888/xfbiderjc/`（当前对外发布地址：`https://ledger.example.com:9443/xfbiderjc/`）；前端资源与接口已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此文件夹改名为 `ROOT` 部署同样可用。原有的 `webapps/ROOT` 不会被改动。**不要同时保留旧的 `webapps/xfbiderjc.war`**，否则 Tomcat 可能从 WAR 重新解压覆盖目录。
 >
-> SQL 脚本（建用户/建表）已执行过的话，`install.sh` 不会重复执行或复制 SQL，只负责部署 WAR 与配置。
+> SQL 脚本（建用户/建表）已执行过的话，`install.sh` 不会重复执行或复制 SQL，只负责部署应用目录与配置。
 
 ## 二、环境要求
 
 | 组件 | 要求 | 说明 |
 |---|---|---|
-| JDK | **JDK 8 或更高** | 推荐 OpenJDK 8 / 11 / 17；WAR 用 Java 8 编译 |
-| Tomcat | **Tomcat 9.x** | 使用 `javax.servlet`（Servlet 4.0）。**不要用 Tomcat 10/11**，它们改成 `jakarta.servlet`，本 WAR 不兼容 |
+| JDK | **JDK 8 或更高** | 推荐 OpenJDK 8 / 11 / 17；字节码用 Java 8 编译 |
+| Tomcat | **Tomcat 9.x** | 使用 `javax.servlet`（Servlet 4.0）。**不要用 Tomcat 10/11**，它们改成 `jakarta.servlet`，本应用不兼容 |
 | Oracle | **Oracle Database 11g (11.2) 及以上** | 兼容 11g / 12c / 18c / 19c / 21c / 23ai；主键用序列（Java 端插入时取 `NEXTVAL`）、查询用 `ROWNUM`，不含 12c 专属语法（无 `IDENTITY`、无 `FETCH FIRST`）；不支持 MySQL/MariaDB |
-| 驱动 | `ojdbc8` 19.x | 已包含在 WAR 的 `WEB-INF/lib/ojdbc8.jar`，无需单独安装；若数据库是 11.2.0.4 之前的早期 11g 且驱动报认证/兼容错误，改用包内 `lib/ojdbc6-11.2.0.4.jar`（见排查表） |
+| 驱动 | `ojdbc8` 19.x | 已包含在 `xfbiderjc/WEB-INF/lib/ojdbc8.jar`，无需单独安装；若数据库是 11.2.0.4 之前的早期 11g 且驱动报认证/兼容错误，改用包内 `lib/ojdbc6-11.2.0.4.jar`（见排查表） |
 
 ### 补装 Tomcat 9（机器没有 Tomcat 程序，或现有目录缺 bin/lib 时）
 
@@ -62,7 +62,7 @@ bash deploy/tomcat/install-tomcat9.sh --dir /opt/tomcat
   ```bash
   echo 'export JAVA_HOME=/你的/JDK目录' >> /opt/tomcat/bin/setenv.sh
   ```
-- **必须是 Tomcat 9.x**：不要用 Tomcat 10/11（`jakarta.servlet`，与本 WAR 的 `javax.servlet` 不兼容）。
+- **必须是 Tomcat 9.x**：不要用 Tomcat 10/11（`jakarta.servlet`，与本应用的 `javax.servlet` 不兼容）。
 
 ## 三、初始化 Oracle（SQL）
 
@@ -189,7 +189,7 @@ bash deploy/tomcat/install-tomcat9.sh --dir /opt/tomcat
   # JDK 路径可用 readlink -f $(command -v java) 去掉末尾 /bin/java 得到
   echo 'export JAVA_HOME=/usr/lib/jvm/java-8-openjdk' >> /opt/tomcat/bin/setenv.sh
   ```
-- 不要安装 Tomcat 10/11（本 WAR 基于 `javax.servlet`，只支持 Tomcat 9）。
+- 不要安装 Tomcat 10/11（本应用基于 `javax.servlet`，只支持 Tomcat 9）。
 
 ### 步骤 2：上传并解压部署包（若还没上传）
 
@@ -203,11 +203,13 @@ tar -xzf personal-ledger-tomcat-oracle-1.5.1.tar.gz
 cd personal-ledger-tomcat-oracle-1.5.1
 ```
 
+> **只想更新手机端/网页应用（不上传整个部署包）**：把 `dist/tomcat/xfbiderjc-1.5.1.zip`（或整个 `xfbiderjc/` 文件夹）上传到服务器，停 Tomcat 后解压/复制到 `/opt/tomcat/webapps/xfbiderjc/`（覆盖旧目录），并把 `webapps/xfbiderjc.war` 移走，再启动 Tomcat 即可。或者上传新的完整部署包后执行 `bash deploy/tomcat/install.sh --restart`（脚本会自动备份旧目录、移走旧 WAR、复制新目录并重启）。
+
 ### 步骤 3：确认数据库建表脚本已执行
 
 在数据库侧确认已按本文第三节执行：`sql/oracle-create-user.sql`（SYSDBA）→ `sql/oracle-schema.sql`（`ledger` 用户，表空间 `LEDGER_DATA`）→ `sql/oracle-data.sql`（导入当前数据）。`oracle-data.sql` 已带现有 3 个账号、2 份台账与变更日志，导入后可直接用原账号密码登录；若跳过数据脚本则是空库，首次访问需创建管理员。**Tomcat 部署时不再执行/复制 SQL**。
 
-### 步骤 4：执行部署脚本（部署 WAR + 配置 + 端口 8888）
+### 步骤 4：执行部署脚本（部署展开目录 + 配置 + 端口 8888）
 
 ```bash
 bash deploy/tomcat/install.sh
@@ -215,10 +217,10 @@ bash deploy/tomcat/install.sh
 
 脚本会自动完成：
 
-1. 把 `xfbiderjc.war` 部署到 `/opt/tomcat/webapps/xfbiderjc.war`（旧的 `xfbiderjc`/`xfbiderjc.war` 先备份到 `webapps-backup/<时间戳>/`，不动 `ROOT`）；
+1. 把 `xfbiderjc/` 目录部署到 `/opt/tomcat/webapps/xfbiderjc/`（旧的 `xfbiderjc` 目录和旧 `xfbiderjc.war` 先移到 `webapps-backup/<时间戳>/`，不动 `ROOT`；旧 WAR 移走后 Tomcat 不会再从 WAR 重新解压覆盖）；
 2. 把包内已填好数据库连接的 `deploy/tomcat/personal-ledger.properties` 复制到 `/opt/tomcat/conf/personal-ledger.properties`（文件已存在则保留不覆盖，占位值会提示修改）；
 3. 将 `conf/server.xml` 中第一个 `<Connector>`（HTTP）端口改为 `8888`，改前备份 `server.xml.bak.<时间戳>`（`TOMCAT_PORT=keep` 可跳过不改）；
-4. 复制 `ojdbc8.jar` 到 Tomcat 的 `lib/`（可选，WAR 内已自带驱动；无权限会跳过，不影响使用）。
+4. 复制 `ojdbc8.jar` 到 Tomcat 的 `lib/`（可选，应用内已自带驱动；无权限会跳过，不影响使用）。
 
 执行完核对配置与端口：
 
@@ -242,7 +244,7 @@ tail -f /opt/tomcat/logs/catalina.out
 bash deploy/tomcat/install.sh --restart
 ```
 
-（已部署过 WAR 后，安装脚本可重复执行；只做重启也可 `TOMCAT_BIN=/opt/tomcat/bin bash deploy/tomcat/install.sh --restart`。若 Tomcat 由 systemd 管理：`sudo systemctl restart tomcat` 或 `tomcat9`。）
+（安装脚本可重复执行；只做重启也可 `TOMCAT_BIN=/opt/tomcat/bin bash deploy/tomcat/install.sh --restart`。若 Tomcat 由 systemd 管理：`sudo systemctl restart tomcat` 或 `tomcat9`。）
 
 ### 步骤 6：验证
 
@@ -260,7 +262,7 @@ curl -s http://127.0.0.1:8888/xfbiderjc/api/health
 curl -s https://ledger.example.com:9443/xfbiderjc/api/health
 ```
 
-> 该地址经反向代理（HTTPS 9443 → Tomcat 8888，保留 `/xfbiderjc` 路径）；应用前端资源与 API 均为相对路径、Cookie Path 按上下文生成，无需为对外域名额外改 WAR 或配置（`session.secure` 留 `false` 时同样可正常登录）。
+> 该地址经反向代理（HTTPS 9443 → Tomcat 8888，保留 `/xfbiderjc` 路径）；应用前端资源与 API 均为相对路径、Cookie Path 按上下文生成，无需为对外域名额外改应用或配置（`session.secure` 留 `false` 时同样可正常登录）。
 
 ---
 
@@ -297,8 +299,9 @@ github.token=
 ### 手动部署（不用 install.sh）
 
 ```bash
-# 1. 部署 WAR 为 xfbiderjc.war（上下文 /xfbiderjc/；同名的旧应用先备份/移走）
-cp xfbiderjc.war /你的/tomcat/webapps/xfbiderjc.war
+# 1. 先停 Tomcat，把旧的 webapps/xfbiderjc 与 webapps/xfbiderjc.war 移走备份
+#    再把展开目录整个复制到 webapps/（上下文 /xfbiderjc/）
+cp -a xfbiderjc /你的/tomcat/webapps/xfbiderjc
 # 2. 配置
 cp deploy/tomcat/personal-ledger.properties.example /你的/tomcat/conf/personal-ledger.properties
 vi /你的/tomcat/conf/personal-ledger.properties
@@ -318,7 +321,7 @@ sh /你的/tomcat/bin/shutdown.sh; sleep 2; sh /你的/tomcat/bin/startup.sh
 # 1. ojdbc8 放到 Tomcat lib（install.sh 已自动复制；手动部署时复制 lib/ojdbc8.jar）
 sudo cp lib/ojdbc8.jar /opt/tomcat/lib/
 
-# 2. 写 context 文件（参考 deploy/tomcat/xfbiderjc.xml.example；文件名要与 xfbiderjc.war 一致）
+# 2. 写 context 文件（参考 deploy/tomcat/xfbiderjc.xml.example；文件名要与应用目录名一致，即 xfbiderjc.xml）
 sudo mkdir -p /opt/tomcat/conf/Catalina/localhost
 sudo cp deploy/tomcat/xfbiderjc.xml.example /opt/tomcat/conf/Catalina/localhost/xfbiderjc.xml
 sudo nano /opt/tomcat/conf/Catalina/localhost/xfbiderjc.xml   # 修改 url / username / password
@@ -328,7 +331,7 @@ sudo nano /opt/tomcat/conf/Catalina/localhost/xfbiderjc.xml   # 修改 url / use
 
 应用启动时会优先查找 `java:comp/env/jdbc/personalLedger`，找到即使用连接池；未配置则回退读取 `conf/personal-ledger.properties` 直连。使用 JNDI 后 `personal-ledger.properties` 里的 `db.*` 可以留空或忽略。
 
-如果 `xfbiderjc.xml` 配置了但启动日志提示找不到数据源，检查：文件名是否与 WAR 名一致（`conf/Catalina/localhost/xfbiderjc.xml`）、驱动是否在 `$CATALINA_HOME/lib/ojdbc8.jar`、`factory` 属性是否与 Tomcat 版本匹配（Tomcat 9 自带 `tomcat-jdbc` 与 `tomcat-dbcp`）、以及 Tomcat 日志 `logs/catalina.out`。
+如果 `xfbiderjc.xml` 配置了但启动日志提示找不到数据源，检查：文件名是否与应用目录名一致（`conf/Catalina/localhost/xfbiderjc.xml`）、驱动是否在 `$CATALINA_HOME/lib/ojdbc8.jar`、`factory` 属性是否与 Tomcat 版本匹配（Tomcat 9 自带 `tomcat-jdbc` 与 `tomcat-dbcp`）、以及 Tomcat 日志 `logs/catalina.out`。
 
 ## 六、端口与防火墙（无需 Nginx）
 
@@ -419,7 +422,7 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 
 | 现象 | 排查 |
 |---|---|
-| 访问 `/` 404 或样式/接口丢失 | 应用部署在 `/xfbiderjc/` 上下文（`webapps/xfbiderjc.war`），请访问 `https://ledger.example.com:9443/xfbiderjc/`（内网 `http://服务器IP:8888/xfbiderjc/`）；只有把 WAR 改名为 `ROOT.war` 才走根路径。若 `/xfbiderjc/` 能开但样式 404，说明用的是旧 WAR，请换本包 `xfbiderjc.war`（资源已改相对路径） |
+| 访问 `/` 404 或样式/接口丢失 | 应用部署在 `/xfbiderjc/` 上下文（`webapps/xfbiderjc/`），请访问 `https://ledger.example.com:9443/xfbiderjc/`（内网 `http://服务器IP:8888/xfbiderjc/`）；只有把目录改名为 `ROOT`（并移走 `ROOT.war`）才走根路径。若 `/xfbiderjc/` 能开但样式 404，说明是旧版本文件，请用本包 `xfbiderjc/` 整体覆盖。若上传新目录后仍是旧页面，检查 `webapps/` 下是否还残留 `xfbiderjc.war`（删掉/移走并重启） |
 | 启动报 `ClassNotFoundException: javax.servlet.http.HttpServlet` 或 `NoClassDefFoundError: javax/servlet/...` | 用了 Tomcat 10/11；请换 **Tomcat 9.x** |
 | `/xfbiderjc/api/health` 503，`无法连接 Oracle` | 检查 Oracle 监听（`lsnrctl status`）、`db.url` 主机/端口/服务名；用 `tnsping` 或 `sqlplus ledger/密码@//127.0.0.1:1521/ORCLPDB1` 验证 |
 | `/xfbiderjc/api/health` 503，`数据表不存在` | 没有以 `ledger` 用户执行 `sql/oracle-schema.sql`，或表建在了别的 schema；确认 `SELECT TABLE_NAME FROM USER_TABLES` 在 `LEDGER` 下有 7 张表 |
@@ -430,27 +433,24 @@ impdp "ledger/密码@//127.0.0.1:1521/ORCLPDB1" schemas=ledger directory=LEDGER_
 | 配置文件不生效 | 文件应在 `${catalina.base}/conf/personal-ledger.properties`；用 `-Dledger.config=/path` 可覆盖；若启用了 JNDI 则 JNDI 优先 |
 | Tomcat 目录没有 `bin/`（或 `--restart` 提示「未找到 shutdown.sh / startup.sh」） | 很可能是缺 Tomcat 程序（实例目录只有 `conf/`、`webapps/`）。先补装 Tomcat 9：`bash deploy/tomcat/install-tomcat9.sh --dir /opt/tomcat`（包内自带 `apache-tomcat-9.0.98.tar.gz` 离线包，只补缺失文件不覆盖已有 `conf/server.xml` 和 `webapps`），再 `sh /opt/tomcat/bin/startup.sh` 或 `bash deploy/tomcat/install.sh --restart`。下面一行是补装后仍找不到脚本时的排查 |
 | `--restart` 提示「未找到 shutdown.sh / startup.sh」 | 脚本改为用 `sh` 调用（脚本无可执行权限也能用），并依次在 `$CATALINA_BASE/bin`、`$CATALINA_HOME/bin`、`TOMCAT_BIN` 找 `shutdown.sh`/`startup.sh`，找不到时回退 `catalina.sh stop/start`。若仍提示，查看 `ls -la /你的tomcat/bin` 与 `ps -ef \| grep [c]atalina`（从进程参数看真实 `catalina.base`），手动执行 `/你的tomcat/bin/shutdown.sh; sleep 2; /你的tomcat/bin/startup.sh`（无执行权限前面加 `sh`），或 `systemctl restart tomcat`。也可 `TOMCAT_BIN=/实际的/tomcat/bin bash deploy/tomcat/install.sh --restart` 只做重启 |
-| 500 报中文乱码 | 确认 WAR 是最新构建（`version.properties`），以及 Tomcat 启动参数 `-Dfile.encoding=UTF-8` |
+| 500 报中文乱码 | 确认 `WEB-INF/classes/version.properties` 是最新构建，以及 Tomcat 启动参数 `-Dfile.encoding=UTF-8` |
 | 更新检查失败 | Tomcat 服务器需能访问 `api.github.com`；离线不影响台账功能 |
 | 日期差 8 小时 | 按第七节设置 JVM 时区并重启 Tomcat |
-| 建表报 `ORA-02000: 缺失 ALWAYS 关键字` | 这说明当前 Oracle 是 11g，而旧版建表脚本使用了 12c+ 的 `IDENTITY` 列。请使用本包最新的 `sql/oracle-schema.sql`（已改为序列实现，无触发器、无 PL/SQL 块），重新部署 WAR 即可；若已残留部分表，先执行 `sql/oracle-drop.sql` 再重跑 |
+| 建表报 `ORA-02000: 缺失 ALWAYS 关键字` | 这说明当前 Oracle 是 11g，而旧版建表脚本使用了 12c+ 的 `IDENTITY` 列。请使用本包最新的 `sql/oracle-schema.sql`（已改为序列实现，无触发器、无 PL/SQL 块），重新部署应用即可；若已残留部分表，先执行 `sql/oracle-drop.sql` 再重跑 |
 | 建表/删表报 `ORA-00900: 无效 SQL 语句` | 旧版脚本含 PL/SQL 触发器块和 `/` 分隔符，在 DBeaver 等客户端整段执行时 `/` 或块内分号会被当成独立语句发给 Oracle。请改用本包最新脚本（纯普通 SQL 语句，无 `/`、无触发器）；执行时整段运行即可 |
 | 建表报 `ORA-00955 名称已由现有对象使用` | 上次建表中途失败留下同名对象（如 `APP_META`）或重复执行；先执行 `sql/oracle-drop.sql` 再重新执行 `sql/oracle-schema.sql` |
-| 启动/健康检查报 `ORA-28040`、`No matching authentication protocol` 或驱动不兼容 | 老版本 11g（低于 11.2.0.4，如 11g XE 11.2.0.2）与 `ojdbc8` 可能不兼容。按下方步骤用包内备用驱动 `lib/ojdbc6-11.2.0.4.jar` 替换 WAR 中的驱动后重新部署 |
+| 启动/健康检查报 `ORA-28040`、`No matching authentication protocol` 或驱动不兼容 | 老版本 11g（低于 11.2.0.4，如 11g XE 11.2.0.2）与 `ojdbc8` 可能不兼容。按下方步骤用包内备用驱动 `lib/ojdbc6-11.2.0.4.jar` 替换 `xfbiderjc/WEB-INF/lib/ojdbc8.jar` 后重新部署 |
 | 忘记管理员密码 | 用 SQL 直接重置：先算出新哈希（或临时新建账户），生产可用 `sqlplus` 操作 `APP_USER`；更简单的方式是保留旧密码或重新创建用户后由其他管理员重置。若只有一个管理员且忘记密码，可清空 `APP_USER`（会级联删除全部台账数据，慎用）后重新初始化 |
 
 ### 备用 JDBC 驱动（仅老版本 11g 需要）
 
-如果数据库是早期 11g（低于 11.2.0.4）且 `ojdbc8` 连接报 `ORA-28040` 等错误，用包内 `lib/ojdbc6-11.2.0.4.jar` 替换 WAR 里的驱动：
+如果数据库是早期 11g（低于 11.2.0.4）且 `ojdbc8` 连接报 `ORA-28040` 等错误，用包内 `lib/ojdbc6-11.2.0.4.jar` 替换应用里的驱动：
 
 ```bash
-cd /tmp && rm -rf warfix && mkdir warfix && cd warfix
 PKG=/解压后的personal-ledger-tomcat-oracle-1.5.1   # 改成你的实际解压目录
-jar xf "$PKG/xfbiderjc.war"
-cp "$PKG/lib/ojdbc6-11.2.0.4.jar" WEB-INF/lib/ojdbc8.jar   # 文件名保持 ojdbc8.jar，内容换成 ojdbc6 驱动
-jar cf /tmp/xfbiderjc.war .
-cp /tmp/xfbiderjc.war /opt/tomcat/webapps/xfbiderjc.war     # 用 Tomcat 运行用户执行（需可写 webapps）
-/opt/tomcat/bin/shutdown.sh; sleep 2; /opt/tomcat/bin/startup.sh
+cp "$PKG/lib/ojdbc6-11.2.0.4.jar" "$PKG/xfbiderjc/WEB-INF/lib/ojdbc8.jar"  # 文件名保持 ojdbc8.jar，内容换成 ojdbc6 驱动
+# 重启 Tomcat（或执行 bash "$PKG/deploy/tomcat/install.sh" --restart 重新部署）
+sh /opt/tomcat/bin/shutdown.sh; sleep 2; sh /opt/tomcat/bin/startup.sh
 ```
 
 `WEB-INF/lib/ojdbc8.jar` 只是驱动 jar 的存放位置，文件名不影响驱动加载；确认 Tomcat 的 `lib/` 里也有同一驱动（`install.sh` 复制的那份），避免两份不同版本驱动同时加载。
