@@ -14,7 +14,7 @@
 #   注：SQL 脚本（建用户/建表）需事先在数据库执行，本脚本不涉及数据库操作。
 #
 # 可选环境变量：
-#   CATALINA_HOME   Tomcat 安装目录（未设置时自动探测 /opt/tomcat、/opt/tomcat、/usr/local/tomcat 等）
+#   CATALINA_HOME   Tomcat 安装目录（未设置时自动探测 /opt/tomcat、$HOME/tomcat、/usr/local/tomcat、发行版路径等）
 #   CATALINA_BASE   默认等于 CATALINA_HOME（发行版包安装时可能是 /var/lib/tomcat9）
 #   LEDGER_HOME     说明文档存放目录；root 运行默认 /opt/personal-ledger，
 #                   非 root 运行默认 $CATALINA_BASE/personal-ledger
@@ -63,7 +63,7 @@ looks_tomcat() {
 
 TOMCAT_BASE="${CATALINA_BASE:-${CATALINA_HOME:-}}"
 if [ -z "$TOMCAT_BASE" ]; then
-  for cand in /opt/tomcat "$HOME/tomcat" /opt/tomcat /usr/local/tomcat /var/lib/tomcat9 /var/lib/tomcat10 "$HOME/tomcat"; do
+  for cand in /opt/tomcat "$HOME/tomcat" /usr/local/tomcat /var/lib/tomcat9 /var/lib/tomcat10; do
     if looks_tomcat "$cand"; then TOMCAT_BASE="$cand"; break; fi
   done
   for cand in /opt/apache-tomcat-*; do

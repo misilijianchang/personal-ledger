@@ -78,11 +78,11 @@ ios/
 
 ## 几个设计决定
 
-**默认地址**写的是当前对外发布地址 `https://ledger.example.com:9443/xfbiderjc`（在 `ios/LedgerApp/AppConfig.swift` 的 `defaultServer` 修改）。首次启动直接加载该地址，用户无需手输；也可在设置页改成局域网地址（如 `http://192.0.2.10:8888/xfbiderjc`）。
+**默认地址**由 `ios/LedgerApp/AppConfig.swift` 的 `defaultServer` 控制，仓库里默认留空（不保存真实线上地址）：首次启动会打开地址设置页，用户填写一次后保存在本机；也可以在打包前把 `defaultServer` 改成自己的服务地址（示例：`https://ledger.example.com:9443/xfbiderjc`），首次启动即可直接加载。设置页也可改成局域网地址（如 `http://192.0.2.10:8888/xfbiderjc`）。
 
 **地址可以改**。电脑换 Wi-Fi、路由器重新分配 IP 之后，App 里摇一摇手机就能改（这是隐藏入口，因为页面上没地方放设置按钮）。加载失败页也有「修改服务器地址」。
 
-**默认 HTTPS，同时允许 http**。当前默认地址走 HTTPS，无需额外配置；`Info.plist` 仍保留 `NSAllowsArbitraryLoads`，方便改成局域网明文 http 地址调试。上架 App Store 会被问，自签安装不受影响。
+**默认 HTTPS，同时允许 http**。对外服务建议使用 HTTPS；`Info.plist` 仍保留 `NSAllowsArbitraryLoads`，方便填写局域网明文 http 地址调试。上架 App Store 会被问，自签安装不受影响。
 
 **本地网络权限**。iOS 14 起访问局域网要授权，`NSLocalNetworkUsageDescription` 已写好，首次连接时系统弹窗会显示这段说明。
 

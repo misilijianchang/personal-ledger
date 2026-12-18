@@ -16,9 +16,11 @@
 -- 适用版本：Oracle 11g (11.2) 及以上均可；11g XE 的服务名通常是 XE。
 --
 -- 执行前请修改下面的密码！需与配置文件 personal-ledger.properties 里的 db.password 一致。
+-- 说明：ledger / LEDGER_DATA 均为示例名称，请替换为实际的账号与表空间；
+--       表空间需已存在：SELECT tablespace_name FROM dba_tablespaces;
 -- ---------------------------------------------------------------------------
 
--- 应用数据表空间为 LEDGER_DATA（请确认它已存在：SELECT tablespace_name FROM dba_tablespaces;）
+-- 应用数据表空间为 LEDGER_DATA（如实际表空间名不同请全部替换）
 CREATE USER ledger IDENTIFIED BY "ChangeThis_Ledger_Pwd_2026"
   DEFAULT TABLESPACE LEDGER_DATA
   TEMPORARY TABLESPACE TEMP
@@ -28,16 +30,16 @@ CREATE USER ledger IDENTIFIED BY "ChangeThis_Ledger_Pwd_2026"
 GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE, CREATE VIEW, CREATE TRIGGER TO ledger;
 
 -- ---------------------------------------------------------------------------
--- 已有应用账号（例如本次环境的 ledger）时不要重复执行上面的 CREATE USER：
--- 直接以 SYSDBA 执行下面这行，修正默认表空间与配额（解决 ORA-01950: no privileges on tablespace 'USERS'）：
---   ALTER USER ledger DEFAULT TABLESPACE LEDGER_DATA QUOTA UNLIMITED ON LEDGER_DATA;
--- 然后以 ledger 登录，按顺序执行 oracle-schema.sql、oracle-data.sql。
+-- 如果应用账号已经存在，不要重复执行上面的 CREATE USER；
+-- 直接以 SYSDBA 执行下面这行（把 <应用账号> 换成实际账号），修正默认表空间与配额（解决 ORA-01950: no privileges on tablespace 'USERS'）：
+--   ALTER USER <应用账号> DEFAULT TABLESPACE LEDGER_DATA QUOTA UNLIMITED ON LEDGER_DATA;
+-- 然后以该账号登录，按顺序执行 oracle-schema.sql、oracle-data.sql。
 -- ---------------------------------------------------------------------------
 
 -- 常见问题：
 --   执行脚本报 ORA-01950: no privileges on tablespace 'USERS'：
 --     说明应用账号的 DEFAULT TABLESPACE 仍是 USERS，而该账号对 USERS 没有配额。
---     以 SYSDBA（sqlplus / as sysdba）执行（把 ledger 换成实际账号）：
+--     以 SYSDBA（sqlplus / as sysdba）执行（把 ledger 换成实际账号与表空间）：
 --       ALTER USER ledger DEFAULT TABLESPACE LEDGER_DATA QUOTA UNLIMITED ON LEDGER_DATA;
 --     oracle-schema.sql 已对所有表/索引显式写 TABLESPACE LEDGER_DATA；
 --     若仍报 ORA-01950（对表空间 'LEDGER_DATA' 无权限），说明缺少 LEDGER_DATA 配额，同样用上面 ALTER USER 修正

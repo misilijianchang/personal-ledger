@@ -148,7 +148,7 @@ function nowLocal() {
     out.push('-- 个人资金台账管家 · Oracle 初始化数据（' + config.db.database + ' 当前数据）');
     out.push('-- 生成时间：' + nowLocal() + '（由 scripts/export-oracle-data.js 自动生成）');
     out.push('--');
-    out.push('-- 执行顺序（以应用用户，如 ledger / ledger 登录后执行）：');
+    out.push('-- 执行顺序（以应用用户，如 ledger 登录后执行）：');
     out.push('--   1) 先执行 oracle-schema.sql（建序列/表/索引，写入 schema_version）');
     out.push('--   2) 再执行本脚本（纯普通 SQL，无 PL/SQL 块和 / 分隔符，可整段执行；可重复执行）');
     out.push('--   sqlplus 用户若数据中含 & 请先 SET DEFINE OFF；当前导出数据已检查不含 &。');

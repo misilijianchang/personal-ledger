@@ -1,5 +1,7 @@
 # 个人资金台账管家 · Tomcat + Oracle 部署说明
 
+> 文档中的 `192.0.2.x`（RFC 5737 示例地址）、`ledger.example.com`、`ledger`、`ORCLPDB1`、`LEDGER_DATA` 等均为**占位示例**，请替换为你的实际环境；真实的数据库地址、账号密码、服务器 IP/域名只保存在本地不入库的配置文件中，不要提交到公开仓库。
+
 本包是 **纯 Java Web（Tomcat 展开目录）+ Oracle** 版本，不需要 Node.js、不需要 Nginx、不需要 MySQL：
 
 - 后端由 Node/Express 重写为 Java 8 Servlet + JDBC，以**已解压的目录**形式提供，由 **Tomcat 9** 直接提供页面与 `/api` 接口（不再需要 WAR 包）
@@ -30,7 +32,7 @@ personal-ledger-tomcat-oracle-1.5.1/
 └── CHANGELOG.md
 ```
 
-> **部署上下文为 `/xfbiderjc/`**：把 `xfbiderjc/` 文件夹放到 `webapps/xfbiderjc/` 即可，访问地址 `http://服务器IP:8888/xfbiderjc/`（当前对外发布地址：`https://ledger.example.com:9443/xfbiderjc/`）；前端资源与接口已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此文件夹改名为 `ROOT` 部署同样可用。原有的 `webapps/ROOT` 不会被改动。**不要同时保留旧的 `webapps/xfbiderjc.war`**，否则 Tomcat 可能从 WAR 重新解压覆盖目录。
+> **部署上下文为 `/xfbiderjc/`**：把 `xfbiderjc/` 文件夹放到 `webapps/xfbiderjc/` 即可，访问地址 `http://服务器IP:8888/xfbiderjc/`（示例对外发布地址：`https://ledger.example.com:9443/xfbiderjc/`）；前端资源与接口已改为相对路径（`assets/...`、`api/...`），Cookie 路径也按上下文生成，因此文件夹改名为 `ROOT` 部署同样可用。原有的 `webapps/ROOT` 不会被改动。**不要同时保留旧的 `webapps/xfbiderjc.war`**，否则 Tomcat 可能从 WAR 重新解压覆盖目录。
 >
 > SQL 脚本（建用户/建表）已执行过的话，`install.sh` 不会重复执行或复制 SQL，只负责部署应用目录与配置。
 
@@ -123,10 +125,10 @@ SELECT * FROM APP_META;
 - 不迁移 `USER_SESSION`（31 条登录会话），部署后重新登录即可
 - 当前导出数据不含 `&`，sqlplus 可直接执行；若以后重新导出的数据含 `&`，在 sqlplus 里先执行 `SET DEFINE OFF`
 
-在 `oracle-schema.sql` 已执行成功后，**以应用用户（`ledger` / `ledger`）** 执行：
+在 `oracle-schema.sql` 已执行成功后，**以应用用户（如 `ledger`）** 执行：
 
 ```bash
-sqlplus ledger/ledger@//192.0.2.20:1521/ORCLPDB1
+sqlplus ledger/你的密码@//192.0.2.20:1521/ORCLPDB1
 SQL> @sql/oracle-data.sql
 ```
 
@@ -154,17 +156,17 @@ SELECT USERNAME, ROLE, STATUS FROM APP_USER ORDER BY ID;
 
 ## 四、部署步骤（含补装 Tomcat 9）
 
-下面以本次实际环境为例（如你的路径/地址不同，替换对应值即可）：
+下面为示例环境（请按你的实际路径/地址/账号替换对应值）：
 
 | 项 | 值 |
 |---|---|
 | 应用服务器 | `192.0.2.10`，登录/Tomcat 运行用户 `tomcat` |
 | Tomcat 实例目录 | `/opt/tomcat`，HTTP 端口 `8888` |
-| Oracle | `192.0.2.20:1521/ORCLPDB1`，账号/密码 `ledger / ledger` |
+| Oracle | `192.0.2.20:1521/ORCLPDB1`，账号 `ledger`，密码 `你的密码` |
 | 访问地址（对外发布） | `https://ledger.example.com:9443/xfbiderjc/` |
 | 访问地址（内网直连） | `http://192.0.2.10:8888/xfbiderjc/` |
 
-> 数据库连接已预填在包内 `deploy/tomcat/personal-ledger.properties`，`install.sh` 会自动复制它；**SQL 需事先在数据库执行过，安装脚本不再执行/复制 SQL**。
+> 仓库里只保留 `deploy/tomcat/personal-ledger.properties.example` 模板；本地打出的部署包会把真实数据库连接预填到不入库的 `deploy/tomcat/personal-ledger.properties`，`install.sh` 检测到该文件会自动复制，否则请先按模板填写。**SQL 需事先在数据库执行过，安装脚本不再执行/复制 SQL**。
 
 ### 步骤 1：补装 Tomcat 9 程序（`/opt/tomcat` 缺 `bin/`、`lib/` 时）
 
@@ -220,7 +222,7 @@ bash deploy/tomcat/install.sh
 脚本会自动完成：
 
 1. 把 `xfbiderjc/` 目录部署到 `/opt/tomcat/webapps/xfbiderjc/`（旧的 `xfbiderjc` 目录和旧 `xfbiderjc.war` 先移到 `webapps-backup/<时间戳>/`，不动 `ROOT`；旧 WAR 移走后 Tomcat 不会再从 WAR 重新解压覆盖）；
-2. 把包内已填好数据库连接的 `deploy/tomcat/personal-ledger.properties` 复制到 `/opt/tomcat/conf/personal-ledger.properties`（文件已存在则保留不覆盖，占位值会提示修改）；
+2. 把 `deploy/tomcat/personal-ledger.properties`（本地部署包内已预填，不入库；没有则先由 `.example` 复制并填写）复制到 `/opt/tomcat/conf/personal-ledger.properties`（文件已存在则保留不覆盖，占位值会提示修改）；
 3. 将 `conf/server.xml` 中第一个 `<Connector>`（HTTP）端口改为 `8888`，改前备份 `server.xml.bak.<时间戳>`（`TOMCAT_PORT=keep` 可跳过不改）；
 4. 复制 `ojdbc8.jar` 到 Tomcat 的 `lib/`（可选，应用内已自带驱动；无权限会跳过，不影响使用）。
 
@@ -272,7 +274,7 @@ curl -s https://ledger.example.com:9443/xfbiderjc/api/health
 
 以下为脚本通用行为，适用于不同路径/端口：
 
-- `install.sh` 自动探测 Tomcat 目录：`/opt/tomcat`、`$HOME/tomcat`、`/opt/tomcat`、`/usr/local/tomcat`、`/var/lib/tomcat9`、`/var/lib/tomcat10`、`$HOME/tomcat`、`/opt/apache-tomcat-*`，并支持部署包解压在 Tomcat 目录内时向上查找；判断依据是存在 `webapps`，或同时有 `bin/catalina.sh` 与 `conf`。找不到时设置 `CATALINA_HOME=/你的/tomcat`。当前用户必须对 `$CATALINA_BASE/webapps` 有写权限。
+- `install.sh` 自动探测 Tomcat 目录：`/opt/tomcat`、`$HOME/tomcat`、`/usr/local/tomcat`、`/var/lib/tomcat9`、`/var/lib/tomcat10`、`/opt/apache-tomcat-*`，并支持部署包解压在 Tomcat 目录内时向上查找；判断依据是存在 `webapps`，或同时有 `bin/catalina.sh` 与 `conf`。找不到时设置 `CATALINA_HOME=/你的/tomcat`。当前用户必须对 `$CATALINA_BASE/webapps` 有写权限。
 - 文档/SQL 不再复制到 Tomcat 目录；说明文档复制到 `$TOMCAT_BASE/personal-ledger`（非 root 时），可用 `LEDGER_HOME=/可写目录` 覆盖；不可写则跳过，不影响部署。
 - 若 `conf` 目录不可写（如发行版包安装时属 root）：配置改写到 `$CATALINA_BASE/personal-ledger.properties`，并在 `$CATALINA_BASE/bin/setenv.sh` 追加 `-Dledger.config=该文件`；`bin` 也不可写时按提示由管理员在启动参数里加上 `-Dledger.config=...`。
 - 若 `conf/personal-ledger.properties` 由 root 创建导致 Tomcat 读不到，用 root 修正属主：
@@ -287,7 +289,7 @@ curl -s https://ledger.example.com:9443/xfbiderjc/api/health
 ```properties
 db.url=jdbc:oracle:thin:@//192.0.2.20:1521/ORCLPDB1
 db.user=ledger
-db.password=ledger
+db.password=你的数据库密码
 session.cookie=wb_lid
 session.rememberDays=7
 session.idleHours=12

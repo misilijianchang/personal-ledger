@@ -160,7 +160,7 @@ final class ServerSetupViewController: UIViewController {
         paragraph.lineSpacing = 5
         body.attributedText = NSAttributedString(
             string: """
-            填写台账服务的访问地址，例如 https://ledger.example.com:9443/xfbiderjc（默认已填好，一般无需修改；也可以填局域网地址）。
+            填写台账服务的访问地址，例如 https://ledger.example.com:9443/xfbiderjc（首次安装需填写一次；也可以填局域网地址）。
 
             App 里会记下这个地址，下次直接进入；如果服务器地址变化，在页面里摇一摇手机可以重新设置。
             """,

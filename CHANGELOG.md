@@ -5,14 +5,14 @@
 ## v1.5.1 · 2026-12-15
 
 - **手机端 App 化改版（参考同花顺）**：手机端导航改为**固定底部标签栏**（图标在上、文字在下，选中变主题色），二级入口精简为「首页 / 试算 / 贷款 / 现金 / 资料 / 我的」；顶部新增 App 式标题栏（应用名 + 当前页标题 + 同步状态 + 横向滑动的操作胶囊）；「我的」新增手机端总览页（账户卡片 + 版本与更新、皮肤外观、备份与恢复、菜单与按钮、账户与数据、手机端、用户管理分组列表）；手机端移除「日程安排」入口与首页近期日程卡片；首页 Hero、快捷入口（三列图标）、KPI、负债构成、下期还款及试算/贷款/现金/资料页面均针对窄屏收紧间距与字号，桌面端布局与文案保持不变。
-- **iOS 未签名包恢复发布（1.5.1 / build 8）**：默认服务器地址改为当前对外发布地址 `https://ledger.example.com:9443/xfbiderjc`，首次打开直接进入台账，无需手动填地址；仍支持在设置页/加载失败页改地址（摇一摇或「修改服务器地址」）。恢复 GitHub Actions 的 macOS 自动出包工作流（`.github/workflows/ios-ipa.yml`），产物为未签名 `LedgerApp-unsigned-1.5.1.ipa`。
+- **iOS 未签名包恢复发布（1.5.1 / build 8）**：默认服务器地址在打包时按实际环境配置（公开仓库默认留空，不保存真实地址）；首次安装进入地址设置页填写一次后保存在本机，之后直接进入台账；仍支持在设置页/加载失败页改地址（摇一摇或「修改服务器地址」）。恢复 GitHub Actions 的 macOS 自动出包工作流（`.github/workflows/ios-ipa.yml`），产物为未签名 `LedgerApp-unsigned-1.5.1.ipa`。
 - **自动更新不再因为直连超时失败**：下载安装包时先试 GitHub 直连，超时或失败会自动改走 **GitHub API 资产通道**，再失败继续回退到多条加速线路，哪条通就走哪条；建连超时从 30 秒缩短为 8 秒，切换线路时进度清零重下，不再一次 `ETIMEDOUT` 就整段报错。
 - **下载失败可手动选线路**：有新版本时，更新卡片下方新增「备用线路」链接（线路 1～3），桌面端用系统浏览器、网页端用新标签页打开，直接下载对应安装包。
 - **修正「下载最新版」在桌面端的打开方式**：改为在系统浏览器打开下载链接，不再把应用窗口跳到下载地址。
 - **Tomcat + Oracle 部署版（独立部署包）**：同一版本另提供 Tomcat 9 + Oracle 部署包（Java WAR，无需 Node.js / Nginx），兼容 **Oracle 11g 及以上**（建表脚本用序列生成主键，纯普通 SQL，不依赖 12c 专属语法）。
-- **对外发布地址**：文档补充当前发布链接 `https://ledger.example.com:9443/xfbiderjc/`（反向代理 HTTPS 9443 → Tomcat 8888，保留 `/xfbiderjc` 路径；内网直连仍为 `http://192.0.2.10:8888/xfbiderjc/`）。
+- **对外发布地址**：文档补充访问地址与反向代理说明（示例域名 `https://ledger.example.com:9443/xfbiderjc/` → Tomcat 8888，保留 `/xfbiderjc` 路径；内网直连 `http://服务器IP:8888/xfbiderjc/`）；真实的服务器 IP/域名、数据库连接信息不写入仓库，统一使用占位示例。
 - **Tomcat 9 补装支持**：新增 `deploy/tomcat/install-tomcat9.sh`（非 root，可直接补进只有 `conf/`、`webapps/` 的实例目录，只补缺失的 `bin/`、`lib/`、`conf/` 模板，不覆盖已有配置与应用），部署包内置 `apache-tomcat-9.0.98.tar.gz` 离线包，内网可装；README 补充从补装 Tomcat 9 到部署验证的完整步骤。
-- **表空间兼容修正**：`oracle-schema.sql` 中全部 7 张表与 5 个索引显式指定 `TABLESPACE LEDGER_DATA`，解决应用账号默认表空间为 `USERS`、无配额时报 `ORA-01950: no privileges on tablespace 'USERS'`；`oracle-create-user.sql` 与 README 补充已有账号（如 `ledger`）的 `ALTER USER ... DEFAULT TABLESPACE LEDGER_DATA QUOTA UNLIMITED ON LEDGER_DATA;` 修复步骤。
+- **表空间兼容修正**：`oracle-schema.sql` 中全部 7 张表与 5 个索引显式指定 `TABLESPACE LEDGER_DATA`（示例表空间名，按实际环境替换），解决应用账号默认表空间为 `USERS`、无配额时报 `ORA-01950: no privileges on tablespace 'USERS'`；`oracle-create-user.sql` 与 README 补充已有账号的 `ALTER USER ... DEFAULT TABLESPACE ... QUOTA UNLIMITED ON ...;` 修复步骤。
 - **Oracle 数据导入脚本**：新增 `sql/oracle-data.sql`（由 `scripts/export-oracle-data.js` / `npm run db:export-oracle` 从当前 MySQL 导出），包含现有账户（保留密码哈希与权限）、台账 JSON、变更日志；不迁移登录会话，末尾按 `MAX(ID)+1` 重置序列，可重复执行；部署包已一并附带。
 - 版本号升至 **v1.5.1**。
 
