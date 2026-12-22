@@ -75,22 +75,34 @@
   var CASH_START = '2026-12-20';
   var CASH_END = '2040-12-20';
 
-  // 字段顺序即台账列顺序：先收入后支出，支出统一存负值
+  // 字段顺序即台账列顺序，与报表「记一笔」的分类一一对应：先收入后支出，支出统一存负值
   var CASH_COLS = [
     { key: 'salary', name: '工资', flow: 'in', secret: true },
+    { key: 'bonusExtra', name: '奖金', flow: 'in' },
     { key: 'bonus', name: '年终奖', flow: 'in', secret: true },
-    { key: 'subsidy', name: '出差补贴', flow: 'in', secret: false },
-    { key: 'rent', name: '房租收入', flow: 'in', secret: false },
-    { key: 'invest', name: '理财收益', flow: 'in', secret: false },
-    { key: 'otherIn', name: '其他收入', flow: 'in', secret: false },
-    { key: 'mortgage', name: '还房贷', flow: 'out', secret: false, link: 'loan' },
-    { key: 'daily', name: '日常开支', flow: 'out', secret: false },
-    { key: 'social', name: '社保开支', flow: 'out', secret: false },
-    { key: 'carIns', name: '车险', flow: 'out', secret: false },
-    { key: 'child', name: '子女花费', flow: 'out', secret: false },
-    { key: 'transport', name: '交通出行', flow: 'out', secret: false },
-    { key: 'medical', name: '医疗健康', flow: 'out', secret: false },
-    { key: 'otherOut', name: '其他支出', flow: 'out', secret: false }
+    { key: 'business', name: '经营收入', flow: 'in' },
+    { key: 'invest', name: '投资理财', flow: 'in' },
+    { key: 'rent', name: '房租收入', flow: 'in' },
+    { key: 'parttime', name: '兼职', flow: 'in' },
+    { key: 'reimburse', name: '报销', flow: 'in' },
+    { key: 'subsidy', name: '补贴', flow: 'in' },
+    { key: 'gift', name: '红包礼金', flow: 'in' },
+    { key: 'otherIn', name: '其他收入', flow: 'in' },
+    { key: 'dining', name: '餐饮', flow: 'out' },
+    { key: 'transport', name: '交通', flow: 'out' },
+    { key: 'shopping', name: '购物', flow: 'out' },
+    { key: 'housing', name: '居住', flow: 'out' },
+    { key: 'mortgage', name: '房贷', flow: 'out', link: 'loan' },
+    { key: 'utility', name: '水电燃气', flow: 'out' },
+    { key: 'telecom', name: '通讯', flow: 'out' },
+    { key: 'medical', name: '医疗健康', flow: 'out' },
+    { key: 'child', name: '子女教育', flow: 'out' },
+    { key: 'entertain', name: '娱乐', flow: 'out' },
+    { key: 'socialGift', name: '人情往来', flow: 'out' },
+    { key: 'carIns', name: '保险', flow: 'out' },
+    { key: 'daily', name: '日常开支', flow: 'out' },
+    { key: 'social', name: '社保', flow: 'out' },
+    { key: 'otherOut', name: '其他支出', flow: 'out' }
   ];
 
   function cashDates() {
@@ -115,7 +127,10 @@
     return {
       salary: 15000, bonus: 4000, subsidy: 600, rent: 0, invest: 0, otherIn: 0,
       mortgage: -6618, daily: -4500, social: -1800, carIns: -400,
-      child: -2500, transport: -800, medical: -400, otherOut: -300
+      child: -2500, transport: -800, medical: -400, otherOut: -300,
+      // 扩展字段（与报表记账分类互通）：旧数据迁移时默认 0
+      bonusExtra: 0, business: 0, parttime: 0, reimburse: 0, gift: 0,
+      dining: 0, shopping: 0, housing: 0, utility: 0, telecom: 0, entertain: 0, socialGift: 0
     };
   }
 
@@ -1993,10 +2008,14 @@
   function cashRows() {
     var bal = 0;
     var plan = state.cash.loanSync ? mortgagePlanByMonth() : null;
+    var contrib = repCashContribMap();
     return state.cash.months.map(function (m, i) {
       var v = {};
       CASH_COLS.forEach(function (col) { v[col.key] = Number(m.v[col.key]) || 0; });
-      if (plan) v.mortgage = round2(-(plan[m.d.slice(0, 7)] || 0));
+      if (plan) {
+        var mk = m.d.slice(0, 7);
+        v.mortgage = round2(-(plan[mk] || 0) + (contrib[mk + '|mortgage'] || 0));
+      }
       var sum = 0;
       CASH_COLS.forEach(function (col) { sum += v[col.key]; });
       var net = round2(sum);
@@ -2020,6 +2039,35 @@
       else break;
     }
     return last;
+  }
+
+  // 现金流表头与批量填写表单按 CASH_COLS 动态生成，保证与报表记账分类一致
+  function renderCashColsUI() {
+    var head = $('cashLedgerHead');
+    if (head) {
+      var ths = CASH_COLS.map(function (col) {
+        return '<th class="' + (col.flow === 'in' ? 'g-in' : 'g-out') + '">' + esc(col.name) + '</th>';
+      }).join('');
+      head.innerHTML = '<tr><th class="c-date">期次 / 日期</th>' + ths +
+        '<th class="g-sum">月净现金流</th><th class="g-sum">本月现金流余额</th></tr>';
+    }
+    var boxIn = $('cashFillIn');
+    var boxOut = $('cashFillOut');
+    if (boxIn) {
+      boxIn.innerHTML = CASH_COLS.filter(function (c) { return c.flow === 'in'; }).map(function (col) {
+        var suffix = col.key === 'bonus' ? '（月均）' : '';
+        return '<label class="fg"><span>' + esc(col.name) + suffix + '</span>' +
+          '<input id="cf-' + col.key + '" data-cf="' + col.key + '" type="text" inputmode="decimal" autocomplete="off"></label>';
+      }).join('');
+    }
+    if (boxOut) {
+      boxOut.innerHTML = CASH_COLS.filter(function (c) { return c.flow === 'out'; }).map(function (col) {
+        var suffix = col.key === 'carIns' ? '（月均）' : '';
+        var cls = 'fg out' + (col.link === 'loan' ? ' lnk' : '');
+        return '<label class="' + cls + '"><span>' + esc(col.name) + suffix + '</span>' +
+          '<input id="cf-' + col.key + '" data-cf="' + col.key + '" type="text" inputmode="decimal" autocomplete="off"></label>';
+      }).join('');
+    }
   }
 
   function renderCashLedger() {
@@ -2106,8 +2154,8 @@
       ? '年终奖按 ' + money(Math.abs(Number(d.bonus) || 0), 0) + ' 元/月（≈' + money(Math.abs(Number(d.bonus) || 0) * 12, 0) + ' 元/年）'
       : '年终奖金额已隐藏（解锁后显示）';
     $('cashFillTip').textContent =
-      '共 ' + CASH_COLS.length + ' 个字段：' + bonusPart + '、车险按 ' + money(car, 0) + ' 元/月（≈' + money(car * 12, 0) +
-      ' 元/年）折算。支出项填正数即可，台账会自动记为负值；「还房贷」勾选同步后按还款计划自动带出。';
+      '共 ' + CASH_COLS.length + ' 个字段：' + bonusPart + '、保险按 ' + money(car, 0) + ' 元/月（≈' + money(car * 12, 0) +
+      ' 元/年）折算。支出项填正数即可，台账会自动记为负值；「房贷」勾选同步后按还款计划自动带出。';
   }
 
   function syncCashFill() {
@@ -2239,8 +2287,12 @@
       else state.cash.defaults[col.key] = v;
     });
     var d = state.cash.defaults;
+    var contrib = repCashContribMap();
     state.cash.months.forEach(function (m) {
-      CASH_COLS.forEach(function (col) { m.v[col.key] = d[col.key]; });
+      var mk = m.d.slice(0, 7);
+      CASH_COLS.forEach(function (col) {
+        m.v[col.key] = round2((Number(d[col.key]) || 0) + (contrib[mk + '|' + col.key] || 0));
+      });
     });
     persist();
     renderCash();
@@ -2251,16 +2303,20 @@
   function resetCashDefaults() {
     if (!window.confirm('将把全部 ' + state.cash.months.length + ' 个月恢复为默认金额，逐月修改过的记录会被覆盖。继续？')) return;
     var vals = defaultCashValues();
+    var contrib = repCashContribMap();
     state.cash.defaults = vals;
     state.cash.months.forEach(function (m) {
-      CASH_COLS.forEach(function (col) { m.v[col.key] = vals[col.key]; });
+      var mk = m.d.slice(0, 7);
+      CASH_COLS.forEach(function (col) {
+        m.v[col.key] = round2((Number(vals[col.key]) || 0) + (contrib[mk + '|' + col.key] || 0));
+      });
     });
     persist();
     renderCash();
     toast('已恢复默认月度金额');
   }
 
-  // 按还款计划一次性回填「还房贷」（负值），没有记录的月份记 0
+  // 按还款计划一次性回填「房贷」（负值），没有记录的月份记 0
   function fillMortgagePlan() {
     var recs = loanPlanRecords();
     if (!recs.length) {
@@ -2268,30 +2324,34 @@
       return;
     }
     var plan = mortgagePlanByMonth();
+    var contrib = repCashContribMap();
     var changed = 0;
     state.cash.months.forEach(function (m) {
-      var v = round2(-(plan[m.d.slice(0, 7)] || 0));
+      var mk = m.d.slice(0, 7);
+      var v = round2(-(plan[mk] || 0) + (contrib[mk + '|mortgage'] || 0));
       if (round2(Number(m.v.mortgage) || 0) !== v) changed++;
       m.v.mortgage = v;
     });
     persist();
     renderCash();
-    toast('已按还款计划回填「还房贷」，更新 ' + changed + ' 个月');
+    toast('已按还款计划回填「房贷」，更新 ' + changed + ' 个月');
   }
 
   function toggleLoanSync(on) {
     state.cash.loanSync = !!on;
     if (state.cash.loanSync) {
       var plan = mortgagePlanByMonth();
+      var contrib = repCashContribMap();
       state.cash.months.forEach(function (m) {
-        m.v.mortgage = round2(-(plan[m.d.slice(0, 7)] || 0));
+        var mk = m.d.slice(0, 7);
+        m.v.mortgage = round2(-(plan[mk] || 0) + (contrib[mk + '|mortgage'] || 0));
       });
     }
     persist();
     renderCash();
     toast(state.cash.loanSync
-      ? '「还房贷」已开启自动同步，随「我的贷款」还款计划联动'
-      : '已关闭自动同步，「还房贷」可手动填写');
+      ? '「房贷」已开启自动同步，随「我的贷款」还款计划联动'
+      : '已关闭自动同步，「房贷」可手动填写');
   }
 
   function openPwd(mode, cb) {
@@ -3113,8 +3173,10 @@
     calcPlanMemo = null;
     if (state.cash.loanSync) {
       var plan = mortgagePlanByMonth();
+      var contrib = repCashContribMap();
       state.cash.months.forEach(function (m) {
-        m.v.mortgage = round2(-(plan[m.d.slice(0, 7)] || 0));
+        var mk = m.d.slice(0, 7);
+        m.v.mortgage = round2(-(plan[mk] || 0) + (contrib[mk + '|mortgage'] || 0));
       });
     }
     persist();
@@ -3122,7 +3184,7 @@
     renderCash();
     switchPage('loans');
     toast((action || '已导入') + ' ' + state.loanRecords.length + ' 条还款记录，已汇总到「我的贷款」' +
-      (state.cash.loanSync ? '，并已同步到现金流「还房贷」' : ''));
+      (state.cash.loanSync ? '，并已同步到现金流「房贷」' : ''));
   }
 
   function importFile(file) {
@@ -4321,8 +4383,9 @@
 
   /* ---------- 报表：按月收支 / 记账 / 导入 ---------- */
 
-  var REP_IN_PRESETS = ['工资', '奖金', '年终奖', '经营收入', '投资理财', '房租收入', '兼职', '报销', '补贴', '红包礼金', '其他收入'];
-  var REP_OUT_PRESETS = ['餐饮', '交通', '购物', '居住', '房贷', '水电燃气', '通讯', '医疗健康', '子女教育', '娱乐', '人情往来', '保险', '日常开支', '其他支出'];
+  // 记一笔分类直接由现金流字段派生，两边名称与收支类型完全一致
+  var REP_IN_PRESETS = CASH_COLS.filter(function (c) { return c.flow === 'in'; }).map(function (c) { return c.name; });
+  var REP_OUT_PRESETS = CASH_COLS.filter(function (c) { return c.flow === 'out'; }).map(function (c) { return c.name; });
   var REP_CUSTOM = '__custom__';
   var REP_MAX_IMPORT = 3000;
   var REP_MAX_ROWS = 8000;
@@ -4371,7 +4434,10 @@
       var note = String(e.note == null ? '' : e.note).replace(/\s+/g, ' ').trim().slice(0, 80);
       var id = e.id && /^[A-Za-z0-9-]{4,24}$/.test(e.id) && !seen[e.id] ? e.id : uid();
       seen[id] = 1;
-      out.push({ id: id, date: date, type: type, category: category, amount: amount, note: note });
+      var rec = { id: id, date: date, type: type, category: category, amount: amount, note: note };
+      // 已写入「我的现金流」的记录：编辑 / 删除时按差额回冲，并避免开启现金流同步后重复统计
+      if (e.cashApplied === true || e.cashApplied === 1) rec.cashApplied = true;
+      out.push(rec);
     });
     if (out.length > REP_MAX_ROWS) out = out.slice(out.length - REP_MAX_ROWS);
     return out;
@@ -4387,11 +4453,10 @@
     return !!(state.report && state.report.cashSync);
   }
 
-  // 现金流 14 个字段 → 报表分类名
-  var REP_CASH_MAP = {
-    salary: '工资', bonus: '年终奖', subsidy: '补贴', rent: '房租收入', invest: '投资理财', otherIn: '其他收入',
-    mortgage: '房贷', daily: '日常开支', social: '社保', carIns: '保险', child: '子女教育',
-    transport: '交通', medical: '医疗健康', otherOut: '其他支出'
+  // 现金流字段与报表「记一笔」分类互通：按分类名直接定位字段；自定义分类计入「其他收入 / 其他支出」
+  var REP_CASH_ALIAS = {
+    '出差补贴': 'subsidy', '理财收益': 'invest', '还房贷': 'mortgage', '社保开支': 'social',
+    '车险': 'carIns', '子女花费': 'child', '交通出行': 'transport'
   };
   var REP_MASK = '●●●●●●';
 
@@ -4404,21 +4469,83 @@
     return !cashUnlocked && repIsSecretCat(e && e.category);
   }
 
-  // 开启同步后按现金流逐月实时派生（不改写手工明细，现金流一改报表立即跟随）
+  function repCashKeyOf(type, category) {
+    var t = type === 'in' ? 'in' : 'out';
+    var cat = String(category == null ? '' : category).trim();
+    var i;
+    for (i = 0; i < CASH_COLS.length; i++) {
+      if (CASH_COLS[i].flow === t && CASH_COLS[i].name === cat) return CASH_COLS[i].key;
+    }
+    var aliasKey = REP_CASH_ALIAS[cat];
+    if (aliasKey) {
+      var ac = cashCol(aliasKey);
+      if (ac && ac.flow === t) return ac.key;
+    }
+    return t === 'in' ? 'otherIn' : 'otherOut';
+  }
+
+  function repCashMonthOf(date) {
+    var mk = String(date || '').slice(0, 7);
+    var months = state.cash && state.cash.months || [];
+    for (var i = 0; i < months.length; i++) {
+      if (months[i].d.slice(0, 7) === mk) return months[i];
+    }
+    return null;
+  }
+
+  // dir=1 写入 / dir=-1 回冲；返回是否命中现金流台账月份
+  function repCashApply(entry, dir) {
+    if (!entry) return false;
+    var month = repCashMonthOf(entry.date);
+    if (!month) return false;
+    var key = repCashKeyOf(entry.type, entry.category);
+    var col = cashCol(key);
+    if (!col) return false;
+    var amt = round2(Math.abs(Number(entry.amount) || 0));
+    if (!(amt > 0)) return false;
+    var delta = col.flow === 'out' ? -amt : amt;
+    if (dir < 0) delta = -delta;
+    month.v[key] = round2((Number(month.v[key]) || 0) + delta);
+    return true;
+  }
+
+  // 已由报表写入现金流的金额（按 月份|字段 汇总，符号与现金流台账一致）
+  function repCashContribMap() {
+    var map = {};
+    if (!state.report || !Array.isArray(state.report.entries)) return map;
+    state.report.entries.forEach(function (e) {
+      if (!e || !e.cashApplied) return;
+      var col = cashCol(repCashKeyOf(e.type, e.category));
+      if (!col) return;
+      var amt = round2(Math.abs(Number(e.amount) || 0));
+      if (!(amt > 0)) return;
+      var k = String(e.date || '').slice(0, 7) + '|' + col.key;
+      map[k] = round2((map[k] || 0) + (col.flow === 'out' ? -amt : amt));
+    });
+    return map;
+  }
+
+  // 开启同步后按现金流逐月实时派生（已含报表记账的字段先扣回，避免重复统计）
   function repCashEntries() {
     if (!repCashSyncOn()) return [];
     var rows = cashRows();
+    var applied = repCashContribMap();
     var out = [];
     rows.forEach(function (r) {
       var mr = r.d.slice(0, 7);
       CASH_COLS.forEach(function (col) {
-        var amt = round2(Math.abs(Number(r.v[col.key]) || 0));
+        var raw = round2((Number(r.v[col.key]) || 0) - (applied[mr + '|' + col.key] || 0));
+        if (!raw) return;
+        var type = col.flow === 'out' ? 'out' : 'in';
+        var flip = col.flow === 'out' ? raw > 0 : raw < 0;
+        if (flip) type = type === 'out' ? 'in' : 'out';
+        var amt = round2(Math.abs(raw));
         if (!(amt > 0)) return;
         out.push({
-          id: 'cash-' + mr + '-' + col.key,
+          id: 'cash-' + mr + '-' + col.key + (flip ? '-adj' : ''),
           date: r.d,
-          type: col.flow === 'out' ? 'out' : 'in',
-          category: REP_CASH_MAP[col.key] || col.name,
+          type: type,
+          category: col.name,
           amount: amt,
           note: '',
           src: 'cash'
@@ -4664,8 +4791,8 @@
     if ($('repSyncNote')) {
       var cashCount = syncOn ? repCashEntries().length : 0;
       $('repSyncNote').textContent = syncOn
-        ? ('已汇总「我的现金流」' + cashCount + ' 项收支，修改现金流后自动更新；工资 / 年终奖' + (locked ? '已隐藏' : '已显示'))
-        : ('勾选后自动汇总「我的现金流」每月非零收支；工资 / 年终奖' + (locked ? '默认隐藏，可设密码保护' : '当前已显示'));
+        ? ('已汇总「我的现金流」' + cashCount + ' 项收支，修改现金流后自动更新；记一笔按月份实时写入现金流；工资 / 年终奖' + (locked ? '已隐藏' : '已显示'))
+        : ('勾选后自动汇总「我的现金流」每月收支；记一笔也会实时写入对应月份现金流；工资 / 年终奖' + (locked ? '默认隐藏，可设密码保护' : '当前已显示'));
     }
 
     var yInc = 0, yOut = 0, yCount = 0;
@@ -4784,25 +4911,62 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     fillRepCatOptions(repFormType, cat);
+    updateRepCashHint();
   }
 
   function openRepModal(id) {
     var item = id ? repEntriesRef().filter(function (e) { return e.id === id; })[0] : null;
     repEditingId = item ? item.id : '';
     $('repModalTitle').textContent = item ? '编辑记录' : '记一笔';
-    $('repModalDesc').textContent = item ? '修改后会自动更新按月汇总' : '记录一笔收入或支出，保存后自动按月汇总';
+    $('repModalDesc').textContent = item ? '修改后会自动更新按月汇总与对应月份现金流' : '记录一笔收入或支出，保存后自动按月汇总并同步到当月现金流';
     $('repErr').textContent = '';
     $('repDate').value = item ? item.date : (repCursor === todayISO().slice(0, 7) ? todayISO() : repCursor + '-01');
     $('repAmount').value = item ? String(item.amount) : '';
     $('repNote').value = item ? item.note : '';
     setRepFormType(item ? item.type : 'out', item ? item.category : '');
+    updateRepCashHint();
     $('repModal').hidden = false;
     setTimeout(function () { try { $('repAmount').focus(); } catch (e) { /* 忽略 */ } }, 40);
+  }
+
+  function updateRepCashHint() {
+    var el = $('repCashHint');
+    if (!el) return;
+    var date = parseRepDate($('repDate') ? $('repDate').value : '');
+    if (!date) {
+      el.textContent = '选择日期后会同步写入对应月份的「我的现金流」';
+      el.className = 'rep-cash-hint';
+      return;
+    }
+    var catSel = $('repCat') ? $('repCat').value : '';
+    var custom = catSel === REP_CUSTOM;
+    var cat = custom ? ($('repCatCustom') ? $('repCatCustom').value.trim() : '') : catSel;
+    var key = repCashKeyOf(repFormType, cat);
+    var col = cashCol(key);
+    var target = col ? col.name : (repFormType === 'in' ? '其他收入' : '其他支出');
+    if (!repCashMonthOf(date)) {
+      el.textContent = '该月份不在现金流台账区间（2026-12 至 2040-12），仅记入报表，不写入现金流';
+      el.className = 'rep-cash-hint warn';
+      return;
+    }
+    var mLabel = date.slice(0, 4) + '年' + Number(date.slice(5, 7)) + '月';
+    el.textContent = '保存后同步写入「我的现金流」' + mLabel + '「' + target + '」' +
+      (custom ? '（自定义分类计入' + target + '）' : '') +
+      (repEditingId ? '（按修改差额更新）' : '');
+    el.className = 'rep-cash-hint';
   }
 
   function closeRepModal() {
     $('repModal').hidden = true;
     repEditingId = '';
+  }
+
+  function repKeepMaxEntries(arr) {
+    if (arr.length <= REP_MAX_ROWS) return arr;
+    arr.slice(REP_MAX_ROWS).forEach(function (e) {
+      if (e && e.cashApplied) repCashApply(e, -1);
+    });
+    return arr.slice(0, REP_MAX_ROWS);
   }
 
   function saveRepEntry() {
@@ -4820,17 +4984,24 @@
     if (err) { $('repErr').textContent = err; return; }
 
     var entries = repEntriesRef();
+    var cashMsg = '';
+    var monthLabel = date.slice(0, 4) + '年' + Number(date.slice(5, 7)) + '月';
     if (repEditingId) {
       var it = entries.filter(function (e) { return e.id === repEditingId; })[0];
       if (it) {
+        // 先回冲旧记录写入现金流的金额，再按修改后的日期 / 类型 / 分类 / 金额重新写入
+        if (it.cashApplied) { repCashApply(it, -1); delete it.cashApplied; }
         it.date = date; it.type = type; it.category = category.slice(0, 20);
         it.amount = amount; it.note = note.slice(0, 80);
+        if (repCashApply(it, 1)) { it.cashApplied = true; cashMsg = '已同步更新 ' + monthLabel + ' 现金流'; }
       }
-      toast('已更新记录');
+      toast('已更新记录' + (cashMsg ? '，' + cashMsg : ''));
     } else {
-      entries.unshift({ id: uid(), date: date, type: type, category: category.slice(0, 20), amount: amount, note: note.slice(0, 80) });
-      if (entries.length > REP_MAX_ROWS) entries.length = REP_MAX_ROWS;
-      toast('已记一笔');
+      var en = { id: uid(), date: date, type: type, category: category.slice(0, 20), amount: amount, note: note.slice(0, 80) };
+      if (repCashApply(en, 1)) { en.cashApplied = true; cashMsg = '已同步写入 ' + monthLabel + ' 现金流'; }
+      entries.unshift(en);
+      state.report.entries = repKeepMaxEntries(entries);
+      toast('已记一笔' + (cashMsg ? '，' + cashMsg : ''));
     }
     repCursor = date.slice(0, 7);
     persist();
@@ -4848,10 +5019,15 @@
       return;
     }
     if (!confirm('确定删除「' + it.category + ' ' + (it.type === 'in' ? '收入 ' : '支出 ') + money(it.amount, 2) + ' 元」？')) return;
+    var cashMsg = '';
+    if (it.cashApplied) {
+      repCashApply(it, -1);
+      cashMsg = '，并已回冲 ' + it.date.slice(0, 4) + '年' + Number(it.date.slice(5, 7)) + '月现金流';
+    }
     state.report.entries = entries.filter(function (e) { return e.id !== id; });
     persist();
     renderReport();
-    toast('已删除记录');
+    toast('已删除记录' + cashMsg);
   }
 
   function buildReportTemplateSheets() {
@@ -4873,7 +5049,8 @@
       ['6. 备注：选填，最多 60 字。'],
       ['7. 表中前几行为示例数据，正式导入前请替换或删除；可一次导入多个月份，系统会按月份自动汇总。'],
       ['8. 另存为 CSV 也可以导入（支持 UTF-8 与 GBK/GB18030 编码，逗号或制表符分隔）。'],
-      ['9. 导入采用追加方式，不会覆盖已有记录；单次最多导入 3000 条。']
+      ['9. 导入采用追加方式，不会覆盖已有记录；单次最多导入 3000 条。'],
+      ['10. 记一笔与导入的记录会按日期所在月份同步写入「我的现金流」对应字段；自定义分类计入「其他收入 / 其他支出」。']
     ];
     return [
       { name: '记账明细', rows: rows, widths: [14, 10, 14, 14, 42] },
@@ -5044,9 +5221,13 @@
     });
     inc = round2(inc); out = round2(out);
     var mks = Object.keys(months).sort();
+    var toCash = 0;
+    res.valid.forEach(function (e) { if (repCashMonthOf(e.date)) toCash++; });
     $('repImpSub').textContent = '「' + fileName + '」读取到 ' + res.valid.length + ' 条有效记录' +
       (res.skipped.length ? '，跳过 ' + res.skipped.length + ' 行' : '') +
-      '；涉及 ' + mks.length + ' 个月份（' + mks[0] + (mks.length > 1 ? ' 至 ' + mks[mks.length - 1] : '') + '）。导入将追加到现有记录。';
+      '；涉及 ' + mks.length + ' 个月份（' + mks[0] + (mks.length > 1 ? ' 至 ' + mks[mks.length - 1] : '') + '）。' +
+      '导入将追加到现有记录；其中 ' + toCash + ' 条会同步写入「我的现金流」对应月份' +
+      (toCash < res.valid.length ? '（另 ' + (res.valid.length - toCash) + ' 条月份不在现金流区间，仅记入报表）' : '') + '。';
     var html = '<div class="ri-sum"><span><i class="in"></i>收入 ' + money(inc, 2) + '</span><span><i class="out"></i>支出 ' + money(out, 2) + '</span></div>';
     html += res.valid.slice(0, 8).map(function (e) {
       var masked = repMasked(e);
@@ -5071,7 +5252,11 @@
     if (!repPendingImport || !repPendingImport.valid.length) return;
     var list = repPendingImport.valid;
     var entries = repEntriesRef();
-    state.report.entries = list.concat(entries).slice(0, REP_MAX_ROWS);
+    var applied = 0;
+    list.forEach(function (e) {
+      if (repCashApply(e, 1)) { e.cashApplied = true; applied++; }
+    });
+    state.report.entries = repKeepMaxEntries(list.concat(entries));
     var latest = '';
     list.forEach(function (e) { if (!latest || e.date > latest) latest = e.date; });
     if (latest) repCursor = latest.slice(0, 7);
@@ -5079,7 +5264,7 @@
     repPendingImport = null;
     persist();
     renderReport();
-    toast('已导入 ' + list.length + ' 条记账记录');
+    toast('已导入 ' + list.length + ' 条记账记录' + (applied ? '，已同步写入 ' + applied + ' 项现金流' : ''));
   }
 
   /* ---------- 日程 ---------- */
@@ -5921,6 +6106,7 @@
   /* ---------- 绑定 ---------- */
 
   function bindV6() {
+    renderCashColsUI();
     document.querySelectorAll('.sub-tab,.doc-tab,.set-tab').forEach(function (b) {
       b.addEventListener('click', function () {
         var p = b.getAttribute('data-page');
@@ -6100,8 +6286,12 @@
     $('repCat').addEventListener('change', function () {
       var custom = this.value === REP_CUSTOM;
       $('repCatCustomWrap').hidden = !custom;
+      updateRepCashHint();
       if (custom) setTimeout(function () { try { $('repCatCustom').focus(); } catch (e) { /* 忽略 */ } }, 20);
     });
+    $('repDate').addEventListener('change', updateRepCashHint);
+    $('repDate').addEventListener('input', updateRepCashHint);
+    $('repCatCustom').addEventListener('input', updateRepCashHint);
     $('repImpCancel').addEventListener('click', function () { $('repImportModal').hidden = true; repPendingImport = null; });
     $('repImpOk').addEventListener('click', confirmRepImport);
     $('repImportModal').addEventListener('click', function (e) {

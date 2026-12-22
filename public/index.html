@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.5.1.4"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.4">
+<script src="/assets/js/boot.js?v=1.5.1.5"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.5">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -505,7 +505,7 @@
     <div class="page-head">
       <div>
         <h2>我的现金流</h2>
-        <p>2026-12-20 起每月 20 日一条记录，收入记正值、支出记负值，14 个字段逐月可改，净现金流与余额自动滚动</p>
+        <p>2026-12-20 起每月 20 日一条记录，收入记正值、支出记负值，26 个字段逐月可改，与「报表」记一笔按月份实时互通，净现金流与余额自动滚动</p>
       </div>
       <div class="hd-actions">
         <button class="btn primary" type="button" id="btnCashFillOpen">批量填写月度金额</button>
@@ -534,37 +534,17 @@
         <span class="hint" id="cashLedgerNote">—</span>
       </div>
       <div class="link-bar">
-        <label for="chkLoanSync"><input type="checkbox" id="chkLoanSync"><span>还房贷随「我的贷款」还款计划自动同步</span></label>
+        <label for="chkLoanSync"><input type="checkbox" id="chkLoanSync"><span>房贷随「我的贷款」还款计划自动同步</span></label>
         <span class="link-hint" id="loanSyncNote">—</span>
         <button class="btn ghost" type="button" id="btnCashLoanFill">按还款计划回填</button>
       </div>
       <div class="ledger-wrap" id="cashLedgerWrap">
         <table class="ledger" id="cashLedger">
-          <thead>
-            <tr>
-              <th class="c-date">期次 / 日期</th>
-              <th class="g-in">工资</th>
-              <th class="g-in">年终奖</th>
-              <th class="g-in">出差补贴</th>
-              <th class="g-in">房租收入</th>
-              <th class="g-in">理财收益</th>
-              <th class="g-in">其他收入</th>
-              <th class="g-out">还房贷</th>
-              <th class="g-out">日常开支</th>
-              <th class="g-out">社保开支</th>
-              <th class="g-out">车险</th>
-              <th class="g-out">子女花费</th>
-              <th class="g-out">交通出行</th>
-              <th class="g-out">医疗健康</th>
-              <th class="g-out">其他支出</th>
-              <th class="g-sum">月净现金流</th>
-              <th class="g-sum">本月现金流余额</th>
-            </tr>
-          </thead>
+          <thead id="cashLedgerHead"></thead>
           <tbody id="cashLedgerBody"></tbody>
         </table>
       </div>
-      <p class="table-note">收入为正值、支出为负值；「月净现金流」＝全部收入 − 全部支出，「本月现金流余额」＝上月余额 ＋ 本月净现金流，首期从 0 起算；勾选上方同步后「还房贷」由贷款还款计划自动写入（只读），否则可手动填写。回车可跳到下一期同列继续填。</p>
+      <p class="table-note">收入为正值、支出为负值；「月净现金流」＝全部收入 − 全部支出，「本月现金流余额」＝上月余额 ＋ 本月净现金流，首期从 0 起算；在「报表 → 记一笔」保存的收入或支出会按记账日期所在月份实时写入对应字段，修改或删除记录会同步回冲；勾选上方同步后「房贷」由贷款还款计划自动写入（只读），否则可手动填写。回车可跳到下一期同列继续填。</p>
     </section>
   </section>
 
@@ -1076,27 +1056,11 @@
     <p>一次写入全部月份，写完后仍可到台账里逐月单独调整。</p>
     <div class="fill-sub">
       <span class="sub-t"><i></i>收入项<em>填正数</em></span>
-      <div class="fill-grid">
-        <label class="fg"><span>工资</span><input id="cf-salary" data-cf="salary" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg"><span>年终奖（月均）</span><input id="cf-bonus" data-cf="bonus" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg"><span>出差补贴</span><input id="cf-subsidy" data-cf="subsidy" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg"><span>房租收入</span><input id="cf-rent" data-cf="rent" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg"><span>理财收益</span><input id="cf-invest" data-cf="invest" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg"><span>其他收入</span><input id="cf-otherIn" data-cf="otherIn" type="text" inputmode="decimal" autocomplete="off"></label>
-      </div>
+      <div class="fill-grid" id="cashFillIn"></div>
     </div>
     <div class="fill-sub">
       <span class="sub-t out"><i></i>支出项<em>填正数，台账自动记为负值</em></span>
-      <div class="fill-grid">
-        <label class="fg out lnk"><span>还房贷</span><input id="cf-mortgage" data-cf="mortgage" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg out"><span>日常开支</span><input id="cf-daily" data-cf="daily" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg out"><span>社保开支</span><input id="cf-social" data-cf="social" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg out"><span>车险（月均）</span><input id="cf-carIns" data-cf="carIns" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg out"><span>子女花费</span><input id="cf-child" data-cf="child" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg out"><span>交通出行</span><input id="cf-transport" data-cf="transport" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg out"><span>医疗健康</span><input id="cf-medical" data-cf="medical" type="text" inputmode="decimal" autocomplete="off"></label>
-        <label class="fg out"><span>其他支出</span><input id="cf-otherOut" data-cf="otherOut" type="text" inputmode="decimal" autocomplete="off"></label>
-      </div>
+      <div class="fill-grid" id="cashFillOut"></div>
     </div>
     <p class="fill-tip" id="cashFillTip">—</p>
     <div class="modal-acts">
@@ -1229,6 +1193,7 @@
       <label class="rep-field rep-field-full" id="repCatCustomWrap" hidden><span>自定义分类</span><input type="text" id="repCatCustom" maxlength="20" placeholder="输入分类名称，如「宠物」"></label>
       <label class="rep-field rep-field-full"><span>备注</span><input type="text" id="repNote" maxlength="60" placeholder="选填，如「周末买菜」"></label>
     </div>
+    <p class="rep-cash-hint" id="repCashHint">—</p>
     <div class="modal-err" id="repErr"></div>
     <div class="modal-acts">
       <button class="btn ghost" type="button" id="repCancel">取消</button>
@@ -1262,6 +1227,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.5.1.4"></script>
+<script src="/assets/js/app.js?v=1.5.1.5"></script>
 </body>
 </html>
