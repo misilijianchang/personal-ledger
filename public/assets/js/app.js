@@ -2919,8 +2919,67 @@
   function updateMobTitle(name) {
     var el = $('mobPageTitle');
     if (!el) return;
+    var mobile = isMobileUI();
     var t = MOB_TITLES[name] || (name.indexOf('docs-') === 0 ? '资料' : name.indexOf('settings-') === 0 ? '我的' : '首页');
     el.textContent = t;
+    // 手机端「我的」二级页：标题栏左侧显示返回键，点击回到「我的」总览
+    var sub = mobile && name.indexOf('settings-') === 0 && name !== 'settings-home';
+    var head = $('mobHead');
+    if (head) head.classList.toggle('sub', sub);
+    var back = $('mobBack');
+    if (back) back.hidden = !sub;
+    // 顶栏「更多」：仅手机端且当前账户有可见操作按钮时显示
+    var more = $('mobMore');
+    if (more) {
+      if (!mobile) {
+        more.hidden = true;
+      } else {
+        var any = false;
+        document.querySelectorAll('.topbar .actions .btn').forEach(function (b) {
+          if (!b.hidden && !b.disabled && !b.classList.contains('perm-off')) any = true;
+        });
+        more.hidden = !any;
+      }
+    }
+  }
+
+  /* 手机端底部操作面板：把顶栏那排桌面按钮（填入示例 / 参数模板 / 导入 / 备份 / 导出）收进「更多」 */
+  var SHEET_ICONS = {
+    btnSample: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/><circle cx="12" cy="12" r="3"/></svg>',
+    btnTemplate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 19.5h15"/></svg>',
+    btnImport: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 19.5h15"/></svg>',
+    btnBackup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5Z"/><path d="M4 9.5h16"/><path d="M9 13.2h6"/></svg>',
+    btnExportCsv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>',
+    _default: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4M12 15.6v.1"/></svg>'
+  };
+
+  function closeMobSheet() {
+    var sheet = $('mobSheet');
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    document.body.classList.remove('sheet-open');
+    var more = $('mobMore');
+    if (more) more.setAttribute('aria-expanded', 'false');
+  }
+
+  function openMobSheet() {
+    var sheet = $('mobSheet'), list = $('mobSheetList'), more = $('mobMore');
+    if (!sheet || !list || !isMobileUI()) return;
+    var btns = [];
+    document.querySelectorAll('.topbar .actions .btn').forEach(function (b) {
+      if (b.hidden || b.disabled || b.classList.contains('perm-off')) return;
+      btns.push(b);
+    });
+    if (!btns.length) { toast('当前账户没有可用的快捷操作'); return; }
+    list.innerHTML = btns.map(function (b) {
+      var label = (b.textContent || '').trim();
+      var ico = SHEET_ICONS[b.id] || SHEET_ICONS._default;
+      return '<button class="mob-sheet-item' + (b.classList.contains('primary') ? ' primary' : '') + '" type="button" data-sheet-btn="' + esc(b.id) + '">' +
+        '<span class="msi-ico">' + ico + '</span><span class="msi-name">' + esc(label) + '</span><i class="mm-chev">›</i></button>';
+    }).join('');
+    sheet.hidden = false;
+    document.body.classList.add('sheet-open');
+    if (more) more.setAttribute('aria-expanded', 'true');
   }
 
   /* 窄屏横向导航：让当前页签滚到可视区中间 */
@@ -3675,6 +3734,7 @@
       var first = MENU_META.filter(function (m) { return permOn('menus', m.key); })[0];
       if (first) switchPage(first.key === 'docs' ? lastDocPage : first.key);
     }
+    updateMobTitle(currentPage);
   }
 
   function syncGroup() {
@@ -4776,6 +4836,36 @@
     var meOut = $('mobMeLogout');
     if (meOut) meOut.addEventListener('click', function () { var b = $('btnLogout'); if (b) b.click(); });
 
+    // 手机端：二级页返回键 → 回到「我的」总览
+    var mobBack = $('mobBack');
+    if (mobBack) mobBack.addEventListener('click', function () {
+      setGroupOpen = true;
+      switchPage('settings-home');
+    });
+
+    // 手机端：顶栏「更多」底部操作面板
+    var mobMore = $('mobMore');
+    if (mobMore) mobMore.addEventListener('click', function () {
+      var sh = $('mobSheet');
+      if (sh && !sh.hidden) closeMobSheet(); else openMobSheet();
+    });
+    var sheetList = $('mobSheetList');
+    if (sheetList) sheetList.addEventListener('click', function (e) {
+      var item = e.target.closest('[data-sheet-btn]');
+      if (!item) return;
+      var id = item.getAttribute('data-sheet-btn');
+      closeMobSheet();
+      var b = $(id);
+      if (b) setTimeout(function () { b.click(); }, 90);
+    });
+    var sheetBox = $('mobSheet');
+    if (sheetBox) sheetBox.addEventListener('click', function (e) {
+      if (e.target.closest('[data-sheet-close]') || e.target.classList.contains('mob-sheet-mask')) closeMobSheet();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeMobSheet();
+    });
+
     document.addEventListener('click', function (e) {
       var t = e.target;
 
@@ -5017,8 +5107,9 @@
       var now = isMobileUI();
       if (now === wasMobile) return;
       wasMobile = now;
+      closeMobSheet();
       if (!now && currentPage === 'settings-home') switchPage('settings-update');
-      else if (now && currentPage.indexOf('settings-') === 0) updateMobTitle(currentPage);
+      else updateMobTitle(currentPage);
     });
 
     // 关页面/切后台前，把还没写回数据库的改动补一次

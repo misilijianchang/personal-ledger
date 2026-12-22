@@ -207,6 +207,8 @@ cd personal-ledger-tomcat-oracle-1.5.1
 
 > **手机端固定比例**：页面 `viewport` 已设 `maximum-scale=1, user-scalable=no`，并用 CSS `touch-action: pan-x pan-y` 与 JS 拦截双指手势；iOS 壳同时在 `RootViewController` 里关闭了 `WKWebView` 捏合缩放，手机端（浏览器 / 主屏 PWA / iOS App）均不可放大。
 
+> **手机端布局（iPhone 15 Plus 等大屏手机）**：≤1080px 使用 App 化界面——单行标题栏（页面标题 + 同步点 + 「⋯」更多面板）、固定底部标签栏（首页 / 试算 / 贷款 / 现金 / 资料 / 我的）、「我的」二级页顶栏返回键；400–480px 竖屏自动启用大屏字号与 44px 触控尺寸。更新后如手机仍显示旧样式，请强制刷新或在「我的 → 版本与更新」确认版本，资源查询串已升级为 `?v=1.5.1.1`。
+
 > **只想更新手机端/网页应用（不上传整个部署包）**：把 `dist/tomcat/xfbiderjc-1.5.1.zip`（或整个 `xfbiderjc/` 文件夹）上传到服务器，停 Tomcat 后解压/复制到 `/opt/tomcat/webapps/xfbiderjc/`（覆盖旧目录），并把 `webapps/xfbiderjc.war` 移走，再启动 Tomcat 即可。或者上传新的完整部署包后执行 `bash deploy/tomcat/install.sh --restart`（脚本会自动备份旧目录、移走旧 WAR、复制新目录并重启）。
 
 ### 步骤 3：确认数据库建表脚本已执行

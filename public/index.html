@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.5.1"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1">
+<script src="/assets/js/boot.js?v=1.5.1.1"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.1">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -184,7 +184,8 @@
 
   <div class="main-area">
   <header class="topbar">
-    <div class="mob-head">
+    <div class="mob-head" id="mobHead">
+      <button class="mob-back" id="mobBack" type="button" aria-label="返回「我的」" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
       <span class="mob-logo">资</span>
       <div class="mob-head-txt">
         <span class="mob-app">个人资金台账</span>
@@ -192,6 +193,7 @@
       </div>
     </div>
     <div class="tb-tip" id="tbSync" data-state="idle"><i></i><span id="tbSyncText">连接数据库…</span></div>
+    <button class="mob-more" id="mobMore" type="button" aria-label="更多操作" aria-haspopup="dialog" aria-controls="mobSheet" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
     <div class="actions">
       <button class="btn ghost" id="btnSample">填入示例</button>
       <button class="btn ghost" id="btnTemplate">下载参数模板</button>
@@ -1178,6 +1180,17 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.5.1"></script>
+<!-- 手机端底部操作面板（顶栏「更多」打开：收纳填入示例 / 导入 / 备份 / 导出等按钮） -->
+<div class="mob-sheet" id="mobSheet" hidden>
+  <div class="mob-sheet-mask" data-sheet-close></div>
+  <div class="mob-sheet-panel" role="dialog" aria-modal="true" aria-label="更多操作">
+    <div class="mob-sheet-grip"></div>
+    <div class="mob-sheet-title">快捷操作</div>
+    <div class="mob-sheet-list" id="mobSheetList"></div>
+    <button class="mob-sheet-cancel" type="button" data-sheet-close>取消</button>
+  </div>
+</div>
+
+<script src="/assets/js/app.js?v=1.5.1.1"></script>
 </body>
 </html>
