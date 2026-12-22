@@ -15,7 +15,7 @@ public final class Perms {
     private Perms() {}
 
     public static final List<String> MENU_KEYS = Arrays.asList(
-            "home", "calc", "loans", "cash", "docs", "calendar", "settings");
+            "home", "calc", "loans", "cash", "report", "calendar", "settings");
     public static final List<String> LOCKED_MENUS = Arrays.asList("home", "settings");
     public static final List<String> BTN_KEYS = Arrays.asList(
             "btnSample", "btnTemplate", "btnImport", "btnBackup", "btnExportCsv",
@@ -48,7 +48,10 @@ public final class Perms {
             Map<String, Object> outMenus = (Map<String, Object>) out.get("menus");
             for (String key : MENU_KEYS) {
                 if (LOCKED_MENUS.contains(key)) continue;
-                if (menus.containsKey(key) && truthyFalse(menus.get(key))) outMenus.put(key, Boolean.FALSE);
+                Object v = menus.get(key);
+                // 兼容旧权限键：原「我的资料」(docs) 已改版为「报表」(report)
+                if (v == null && "report".equals(key)) v = menus.get("docs");
+                if (v != null && truthyFalse(v)) outMenus.put(key, Boolean.FALSE);
             }
         }
         Map<String, Object> btns = Json.asMap(obj.get("btns"));

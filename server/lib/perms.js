@@ -7,7 +7,7 @@
  * 工作台 home 与设置 settings 为锁定菜单，不可隐藏。
  */
 
-const MENU_KEYS = ['home', 'calc', 'loans', 'cash', 'docs', 'calendar', 'settings'];
+const MENU_KEYS = ['home', 'calc', 'loans', 'cash', 'report', 'calendar', 'settings'];
 const LOCKED_MENUS = ['home', 'settings'];
 const BTN_KEYS = [
   'btnSample', 'btnTemplate', 'btnImport', 'btnBackup', 'btnExportCsv',
@@ -28,11 +28,16 @@ function truthyFalse(v) {
 function clean(raw) {
   const out = empty();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-  MENU_KEYS.forEach(function (key) {
-    if (LOCKED_MENUS.indexOf(key) >= 0) return;
-    const g = raw.menus;
-    if (g && typeof g === 'object' && truthyFalse(g[key])) out.menus[key] = false;
-  });
+  const g = raw.menus && typeof raw.menus === 'object' ? raw.menus : null;
+  if (g) {
+    MENU_KEYS.forEach(function (key) {
+      if (LOCKED_MENUS.indexOf(key) >= 0) return;
+      // 兼容旧权限键：原「我的资料」(docs) 已改版为「报表」(report)
+      let v = g[key];
+      if (v === undefined && key === 'report') v = g.docs;
+      if (truthyFalse(v)) out.menus[key] = false;
+    });
+  }
   BTN_KEYS.forEach(function (key) {
     const g = raw.btns;
     if (g && typeof g === 'object' && truthyFalse(g[key])) out.btns[key] = false;

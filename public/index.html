@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.5.1.2"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.2">
+<script src="/assets/js/boot.js?v=1.5.1.3"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.3">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -32,7 +32,7 @@
       <div class="lh-name">个人资金台账管家<span>PERSONAL LEDGER</span></div>
     </div>
     <h2>把每一笔负债与现金流，<br>算得明明白白。</h2>
-    <p class="lh-sub">房贷试算、还款计划、逐月现金流、资料与日程，全部收进一张工作台。</p>
+    <p class="lh-sub">房贷试算、还款计划、逐月现金流、报表与日程，全部收进一张工作台。</p>
     <div class="lh-feats">
       <div class="lh-feat">
         <span class="lh-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v9h14v-9"/><path d="M9.5 19v-5h5v5"/></svg></span>
@@ -136,22 +136,10 @@
         <span class="tab-txt"><b><span class="t-full">我的现金流</span><span class="t-short">现金</span></b><i>逐月收支台账</i></span>
       </button>
 
-      <button class="tab tab-group" type="button" data-page="docs" data-menu="docs" aria-expanded="false">
-        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h3.6l1.9 2.2H19a2 2 0 0 1 2 2v7.6a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 16.8Z"/></svg></span>
-        <span class="tab-txt"><b><span class="t-full">我的资料</span><span class="t-short">资料</span></b><i>文档 · 测试 · 环境</i></span>
-        <span class="tab-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></span>
+      <button class="tab" type="button" data-page="report" data-menu="report">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20v-7"/><path d="M10 20V5"/><path d="M16 20v-10"/><path d="M21 20H3"/></svg></span>
+        <span class="tab-txt"><b><span class="t-full">报表</span><span class="t-short">报表</span></b><i>收支 · 记账 · 导入</i></span>
       </button>
-      <div class="side-sub" id="subDocs" hidden>
-        <button class="sub-tab" type="button" data-page="docs-save" data-menu="docs">
-          <span class="sub-name">文档保存</span><em class="sub-num" data-count="docs">0</em>
-        </button>
-        <button class="sub-tab" type="button" data-page="docs-test" data-menu="docs">
-          <span class="sub-name">测试资料</span><em class="sub-num" data-count="testDocs">0</em>
-        </button>
-        <button class="sub-tab" type="button" data-page="docs-env" data-menu="docs">
-          <span class="sub-name">环境地址</span><em class="sub-num" data-count="envs">0</em>
-        </button>
-      </div>
 
       <button class="tab" type="button" data-page="calendar" data-menu="calendar">
         <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.6h17M8 3v4M16 3v4"/><path d="M7.5 13.2h2m5 0h2M7.5 16.8h2m5 0h2"/></svg></span>
@@ -607,9 +595,9 @@
         <span class="hq-txt"><b>日程安排</b><i>还款 · 记账 · 待办</i></span>
         <span class="hq-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
       </button>
-      <button class="hq" type="button" data-goto="docs-save">
-        <span class="hq-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h3.6l1.9 2.2H19a2 2 0 0 1 2 2v7.6a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 16.8Z"/></svg></span>
-        <span class="hq-txt"><b><span class="t-full">我的资料</span><span class="t-short">资料</span></b><i>文档 · 测试 · 环境</i></span>
+      <button class="hq" type="button" data-goto="report">
+        <span class="hq-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20v-7"/><path d="M10 20V5"/><path d="M16 20v-10"/><path d="M21 20H3"/></svg></span>
+        <span class="hq-txt"><b><span class="t-full">报表</span><span class="t-short">报表</span></b><i>收入 · 支出 · 记账</i></span>
         <span class="hq-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
       </button>
     </div>
@@ -662,109 +650,65 @@
     </div>
   </section>
 
-  <!-- ========== 我的资料 · 文档保存 ========== -->
-  <section class="page" id="page-docs-save" hidden>
+  <!-- ========== 报表 ========== -->
+  <section class="page" id="page-report" hidden>
     <div class="page-head">
       <div>
-        <h2>我的资料 · 文档保存</h2>
-        <p>随手记下合同要点、还款备忘、政策摘录；保存后写入数据库，换设备也能看到</p>
+        <h2>报表</h2>
+        <p>按月查看收入与支出，逐笔记账或从模板批量导入</p>
       </div>
       <div class="hd-actions">
-        <input class="doc-search" id="docSearch" placeholder="搜索标题或正文">
+        <button class="btn ghost" type="button" id="repTpl">下载模板</button>
+        <button class="btn ghost" type="button" id="repImport">导入</button>
+        <button class="btn primary" type="button" id="repAdd">记一笔</button>
+        <input type="file" id="repFile" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
       </div>
     </div>
-    <div class="doc-tabs">
-      <button class="doc-tab on" type="button" data-page="docs-save">文档保存</button>
-      <button class="doc-tab" type="button" data-page="docs-test">测试资料</button>
-      <button class="doc-tab" type="button" data-page="docs-env">环境地址</button>
-    </div>
-    <section class="card">
-      <div class="card-head"><h2>新建文档</h2><span class="hint" id="docEditHint">保存后可在下方列表查看与编辑</span></div>
-      <div class="doc-form">
-        <input id="docTitleIn" placeholder="标题，如「2027 年 LPR 调整备忘」" maxlength="60">
-        <textarea id="docBodyIn" rows="4" placeholder="正文内容，可记录合同编号、利率、还款日、客服电话等"></textarea>
-        <div class="doc-form-foot">
-          <span class="hint">保存后写入数据库，可在下方列表查看与编辑</span>
-          <div>
-            <button class="btn ghost" type="button" id="docCancelEdit" hidden>取消编辑</button>
-            <button class="btn primary" type="button" id="docSave">保存文档</button>
-          </div>
-        </div>
-      </div>
-      <div class="doc-list" id="docsList"></div>
-    </section>
-  </section>
 
-  <!-- ========== 我的资料 · 测试资料 ========== -->
-  <section class="page" id="page-docs-test" hidden>
-    <div class="page-head">
-      <div>
-        <h2>我的资料 · 测试资料</h2>
-        <p>放测试链接、样例数据、验证用例地址，随时一键打开或复制</p>
-      </div>
-    </div>
-    <div class="doc-tabs">
-      <button class="doc-tab" type="button" data-page="docs-save">文档保存</button>
-      <button class="doc-tab on" type="button" data-page="docs-test">测试资料</button>
-      <button class="doc-tab" type="button" data-page="docs-env">环境地址</button>
-    </div>
-    <section class="card">
-      <div class="card-head"><h2>新增测试资料</h2><span class="hint" id="testEditHint">名称 + 地址即可</span></div>
-      <div class="doc-form">
-        <div class="doc-row">
-          <input id="testNameIn" placeholder="名称，如「房贷试算回归用例」" maxlength="40">
-          <input id="testUrlIn" placeholder="地址，可留空只记说明">
+    <section class="card rep-hero">
+      <div class="rep-month-bar">
+        <button class="rep-nav" type="button" id="repPrev" aria-label="上个月">‹</button>
+        <div class="rep-month-txt">
+          <b id="repMonthLabel">—</b>
+          <span id="repMonthSub">—</span>
         </div>
-        <input id="testNoteIn" placeholder="备注：覆盖场景 / 预期结果" maxlength="120">
-        <div class="doc-form-foot">
-          <span class="hint">支持 http(s)、file、局域网地址</span>
-          <div>
-            <button class="btn ghost" type="button" id="testCancelEdit" hidden>取消编辑</button>
-            <button class="btn primary" type="button" id="testSave">保存</button>
-          </div>
-        </div>
+        <button class="rep-nav" type="button" id="repNext" aria-label="下个月">›</button>
+        <button class="btn ghost small rep-today" type="button" id="repToday">本月</button>
       </div>
-      <div class="doc-list" id="testList"></div>
+      <div class="rep-kpis">
+        <div class="rep-kpi in"><span>本月收入</span><b id="repIn">0.00</b><i id="repInSub">0 笔</i></div>
+        <div class="rep-kpi out"><span>本月支出</span><b id="repOut">0.00</b><i id="repOutSub">0 笔</i></div>
+        <div class="rep-kpi net" id="repNetCard"><span>本月结余</span><b id="repNet">0.00</b><i>收入 − 支出</i></div>
+      </div>
+      <p class="rep-year" id="repYearSum">—</p>
     </section>
-  </section>
 
-  <!-- ========== 我的资料 · 环境地址 ========== -->
-  <section class="page" id="page-docs-env" hidden>
-    <div class="page-head">
-      <div>
-        <h2>我的资料 · 环境地址</h2>
-        <p>开发 / 测试 / 生产入口集中登记，切换环境不用再翻聊天记录</p>
+    <section class="card rep-chart-card">
+      <div class="card-head">
+        <h2 id="repTrendTitle">按月趋势</h2>
+        <span class="hint">点月份切换 · 单位元</span>
       </div>
-    </div>
-    <div class="doc-tabs">
-      <button class="doc-tab" type="button" data-page="docs-save">文档保存</button>
-      <button class="doc-tab" type="button" data-page="docs-test">测试资料</button>
-      <button class="doc-tab on" type="button" data-page="docs-env">环境地址</button>
-    </div>
-    <section class="card">
-      <div class="card-head"><h2>新增环境</h2><span class="hint" id="envEditHint">按「环境 / 名称 / 地址」登记</span></div>
-      <div class="doc-form">
-        <div class="doc-row">
-          <select id="envKindIn">
-            <option value="dev">开发</option>
-            <option value="test">测试</option>
-            <option value="prod">生产</option>
-            <option value="other">其他</option>
-          </select>
-          <input id="envNameIn" placeholder="名称，如「台账前端」" maxlength="40">
-          <input id="envUrlIn" placeholder="https://...">
-        </div>
-        <input id="envNoteIn" placeholder="备注：账号 / 注意事项" maxlength="120">
-        <div class="doc-form-foot">
-          <span class="hint">地址保存到数据库</span>
-          <div>
-            <button class="btn ghost" type="button" id="envCancelEdit" hidden>取消编辑</button>
-            <button class="btn primary" type="button" id="envSave">保存</button>
-          </div>
-        </div>
-      </div>
-      <div class="doc-list" id="envList"></div>
+      <div class="rep-chart-legend"><span><i class="in"></i>收入</span><span><i class="out"></i>支出</span></div>
+      <div class="rep-chart" id="repChart"></div>
+      <div class="rep-months" id="repMonths"></div>
     </section>
+
+    <div class="rep-grid">
+      <section class="card rep-cats-card">
+        <div class="card-head">
+          <h2>分类汇总</h2>
+          <span class="hint" id="repCatHint">—</span>
+        </div>
+        <div id="repCats"></div>
+      </section>
+      <section class="card rep-list-card">
+        <div class="card-head">
+          <h2>收支明细</h2>
+          <span class="hint" id="repListHint">—</span>
+        </div>
+        <div class="rep-list" id="repList"></div>
+      </section>
+    </div>
   </section>
 
   <!-- ========== 日程安排 ========== -->
@@ -1005,7 +949,7 @@
             <button class="btn ghost" type="button" id="setPwd">修改访问密码</button>
             <button class="btn ghost danger" type="button" id="setLogout">退出登录</button>
           </div>
-          <p class="set-note">台账、贷款记录、资料与日程全部保存在服务端 MySQL（库 <code>personal_ledger</code>）：换设备打开同一服务地址登录即可看到同一份数据；仍可用「备份与恢复」把 JSON 导出到本地。</p>
+          <p class="set-note">台账、贷款记录、报表与日程全部保存在服务端 MySQL（库 <code>personal_ledger</code>）：换设备打开同一服务地址登录即可看到同一份数据；仍可用「备份与恢复」把 JSON 导出到本地。</p>
         </div>
       </section>
 
@@ -1055,7 +999,7 @@
             </div>
             <p class="user-pwd-tip" id="nuPwdTip">—</p>
           </div>
-          <p class="set-note">每个账户有独立的台账、资料与日程，互相看不到；普通用户无法进入本页。</p>
+          <p class="set-note">每个账户有独立的台账、报表与日程，互相看不到；普通用户无法进入本页。</p>
         </div>
       </section>
     </div>
@@ -1239,6 +1183,44 @@
   </div>
 </div>
 
+<!-- 报表：记账 / 编辑弹窗 -->
+<div class="modal" id="repModal" hidden>
+  <div class="modal-box rep-box">
+    <h3 id="repModalTitle">记一笔</h3>
+    <p class="rep-desc" id="repModalDesc">记录一笔收入或支出，保存后自动按月汇总</p>
+    <div class="rep-type" id="repType" role="group" aria-label="收支类型">
+      <button type="button" data-rep-type="out" aria-pressed="true">支出</button>
+      <button type="button" data-rep-type="in" aria-pressed="false">收入</button>
+    </div>
+    <div class="rep-form">
+      <label class="rep-field"><span>日期</span><input type="date" id="repDate"></label>
+      <label class="rep-field"><span>金额（元）</span><input type="number" id="repAmount" inputmode="decimal" min="0" step="0.01" placeholder="0.00" autocomplete="off"></label>
+      <label class="rep-field rep-field-full"><span>分类</span><select id="repCat"></select></label>
+      <label class="rep-field rep-field-full" id="repCatCustomWrap" hidden><span>自定义分类</span><input type="text" id="repCatCustom" maxlength="20" placeholder="输入分类名称，如「宠物」"></label>
+      <label class="rep-field rep-field-full"><span>备注</span><input type="text" id="repNote" maxlength="60" placeholder="选填，如「周末买菜」"></label>
+    </div>
+    <div class="modal-err" id="repErr"></div>
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="repCancel">取消</button>
+      <button class="btn primary" type="button" id="repSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 报表：导入预览弹窗 -->
+<div class="modal" id="repImportModal" hidden>
+  <div class="modal-box rep-imp">
+    <h3>导入预览</h3>
+    <p id="repImpSub">—</p>
+    <div class="rep-imp-list" id="repImpList"></div>
+    <div class="modal-err" id="repImpErr"></div>
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="repImpCancel">取消</button>
+      <button class="btn primary" type="button" id="repImpOk">确认导入</button>
+    </div>
+  </div>
+</div>
+
 <!-- 手机端底部操作面板（顶栏「更多」打开：收纳填入示例 / 导入 / 备份 / 导出等按钮） -->
 <div class="mob-sheet" id="mobSheet" hidden>
   <div class="mob-sheet-mask" data-sheet-close></div>
@@ -1250,6 +1232,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.5.1.2"></script>
+<script src="/assets/js/app.js?v=1.5.1.3"></script>
 </body>
 </html>
