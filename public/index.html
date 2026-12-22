@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.5.1.3"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.3">
+<script src="/assets/js/boot.js?v=1.5.1.4"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.4">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -681,6 +681,11 @@
         <div class="rep-kpi net" id="repNetCard"><span>本月结余</span><b id="repNet">0.00</b><i>收入 − 支出</i></div>
       </div>
       <p class="rep-year" id="repYearSum">—</p>
+      <div class="rep-sync-bar">
+        <label class="rep-sync-chk" for="repCashSync"><input type="checkbox" id="repCashSync"><span>与「我的现金流」同步</span></label>
+        <span class="rep-sync-note" id="repSyncNote">—</span>
+        <button class="btn ghost small rep-lock-btn" type="button" id="repLock"><span id="repLockLabel">解锁金额</span></button>
+      </div>
     </section>
 
     <section class="card rep-chart-card">
@@ -692,6 +697,31 @@
       <div class="rep-chart" id="repChart"></div>
       <div class="rep-months" id="repMonths"></div>
     </section>
+
+    <div class="rep-charts">
+      <section class="card rep-pie-card">
+        <div class="card-head">
+          <h2>分类占比</h2>
+          <div class="rep-seg" id="repPieType" role="group" aria-label="切换支出或收入占比">
+            <button type="button" data-rep-pie="out" class="on" aria-pressed="true">支出</button>
+            <button type="button" data-rep-pie="in" aria-pressed="false">收入</button>
+          </div>
+        </div>
+        <div class="rep-pie-wrap">
+          <div class="rep-pie-box" id="repPie"></div>
+          <div class="rep-pie-legend" id="repPieLegend"></div>
+        </div>
+        <p class="rep-pie-note" id="repPieNote"></p>
+      </section>
+      <section class="card rep-net-card">
+        <div class="card-head">
+          <h2 id="repNetTitle">月度结余走势</h2>
+          <span class="hint">收入 − 支出 · 点月份切换</span>
+        </div>
+        <div class="rep-chart rep-net-chart" id="repNetChart"></div>
+        <p class="rep-pie-note" id="repNetNote"></p>
+      </section>
+    </div>
 
     <div class="rep-grid">
       <section class="card rep-cats-card">
@@ -1232,6 +1262,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.5.1.3"></script>
+<script src="/assets/js/app.js?v=1.5.1.4"></script>
 </body>
 </html>

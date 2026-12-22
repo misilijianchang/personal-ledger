@@ -3262,5 +3262,90 @@
     .rep-form{grid-template-columns:1fr}
   }
   @media (prefers-reduced-motion:reduce){
-    .rep-m,.rep-nav,.rep-type button{transition:none}
+    .rep-m,.rep-nav,.rep-type button,.rep-seg button{transition:none}
+  }
+
+  /* ================= v16：报表同步 / 金额隐藏 / 新增图表 ================= */
+  .rep-sync-bar{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:11px;padding:8px 10px;
+    border:1px dashed #f1d9cb;border-radius:12px;background:rgba(255,255,255,.72);
+  }
+  .rep-sync-chk{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#a13921;cursor:pointer;user-select:none;white-space:nowrap}
+  .rep-sync-chk input{width:15px;height:15px;margin:0;accent-color:#e8664a;flex:none}
+  .rep-sync-note{flex:1;min-width:140px;font-size:11px;color:#8f7c6e;line-height:1.5}
+  .rep-lock-btn{flex:none;padding:5px 11px;font-size:12px}
+
+  .rep-charts{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:14px;margin-bottom:14px;align-items:stretch}
+  .rep-pie-card,.rep-net-card{padding:16px 18px 14px;min-width:0}
+  .rep-pie-card .card-head,.rep-net-card .card-head{margin-bottom:8px}
+  .rep-seg{display:inline-flex;gap:2px;padding:3px;background:#f7f1ed;border-radius:10px;flex:none}
+  .rep-seg button{
+    border:0;background:transparent;border-radius:8px;padding:4px 12px;font-family:inherit;font-size:11.5px;font-weight:600;
+    color:#8f7c6e;cursor:pointer;transition:all .15s;line-height:1.4;
+  }
+  .rep-seg button.on{background:#fff;color:var(--brand);box-shadow:0 2px 6px rgba(150,90,60,.12)}
+  .rep-pie-wrap{display:flex;align-items:center;gap:16px;min-height:150px}
+  .rep-pie-box{position:relative;width:150px;height:150px;flex:none}
+  .rep-pie-box svg{width:100%;height:100%;display:block}
+  .rep-pie-center b{font-size:13px;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rep-pie-center span{font-size:9.5px;white-space:nowrap}
+  .rep-pie-empty{
+    width:100%;height:100%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+    border:16px solid #f5eae3;font-size:11px;color:#b2a293;line-height:1.6;box-sizing:border-box;padding:10px;
+  }
+  .rep-pie-legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+  .rp-leg{display:flex;align-items:center;gap:6px;font-size:11.5px;min-width:0}
+  .rp-leg i{width:8px;height:8px;border-radius:50%;flex:none}
+  .rp-leg i.lk{background:#dccdc1}
+  .rp-leg span{flex:1;min-width:0;color:#5c4c43;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rp-leg b{flex:none;font-weight:600;color:#2b2320;font-variant-numeric:tabular-nums}
+  .rp-leg em{flex:none;font-style:normal;width:44px;text-align:right;color:#a19080;font-variant-numeric:tabular-nums;font-size:10.5px}
+  .rp-leg.is-lock span{color:#a19080}
+  .rp-leg.is-lock b,.rp-leg.is-lock em{color:#b09e90;letter-spacing:-.02em}
+  .rp-leg.is-lock em{width:auto;font-size:10px}
+  .rep-pie-note{margin:9px 0 0;font-size:10.8px;color:#9a8a7e;line-height:1.6}
+  .rep-net-chart{padding:2px 2px 0}
+
+  /* 隐藏金额（工资 / 年终奖） */
+  .rc-bar.mask i{background:repeating-linear-gradient(135deg,#e8d9cf 0 5px,#f6ede7 5px 10px)!important}
+  .rc-bot em{width:44px}
+  .rep-cat.locked .rc-top b{letter-spacing:.04em;color:#b09e90}
+  .rep-amt.masked{letter-spacing:.02em;color:#b09e90!important;font-size:13px}
+  .ri-amt.masked{color:#b09e90;letter-spacing:.02em}
+  .rep-from{
+    display:inline-block;padding:2px 7px;border-radius:99px;background:#f3f8f6;border:1px solid #d9ece4;
+    font-size:10px;color:#3f8f7f;white-space:nowrap;line-height:1.5;
+  }
+
+  @media (max-width:1080px){
+    .rep-charts{grid-template-columns:1fr;gap:12px}
+    .rep-pie-card,.rep-net-card{padding:14px 14px 12px}
+    .rep-pie-wrap{gap:14px;min-height:132px}
+    .rep-pie-box{width:132px;height:132px}
+    .rep-sync-bar{padding:8px 9px;gap:6px 9px}
+    .rep-sync-note{min-width:100%;order:3;font-size:10.8px}
+    .rep-lock-btn{margin-left:auto}
+  }
+  @media (min-width:400px) and (max-width:480px) and (orientation:portrait){
+    .rep-sync-chk{font-size:13px}
+    .rep-sync-note{font-size:11.5px}
+    .rep-lock-btn{padding:7px 12px;font-size:12.5px;min-height:36px}
+    .rep-seg button{font-size:12.5px;padding:5px 14px}
+    .rep-pie-box{width:146px;height:146px}
+    .rep-pie-wrap{gap:14px}
+    .rp-leg{font-size:12.5px}
+    .rp-leg b{font-size:12.5px}
+    .rp-leg em{font-size:11px;width:48px}
+    .rep-pie-note{font-size:11.5px}
+    .rc-bot em{font-size:11px;width:46px}
+  }
+  @media (max-width:399px){
+    .rep-pie-wrap{gap:10px}
+    .rep-pie-box{width:120px;height:120px}
+    .rp-leg em{width:40px}
+  }
+  @media (max-width:359px){
+    .rep-pie-wrap{flex-direction:column;align-items:stretch}
+    .rep-pie-box{align-self:center}
+    .rep-pie-legend{width:100%}
   }
