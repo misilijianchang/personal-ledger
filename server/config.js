@@ -122,7 +122,6 @@ const config = {
     loginLockMs: 60 * 1000
   },
 
-  passwordPattern: /^\d{4,8}$/,
   /* 用户名：2-32 位，中英文、数字、下划线、点、短横线 */
   usernamePattern: /^[A-Za-z0-9_\u4e00-\u9fa5.-]{2,32}$/,
 

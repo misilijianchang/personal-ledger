@@ -2888,3 +2888,178 @@
     .login-screen{align-items:flex-start;overflow-y:auto}
     .mob-sheet-panel{margin-bottom:calc(6px + var(--sab))}
   }
+
+  /* ================= v14：密码复杂度 + 登录页体验优化 ================= */
+  /* ---------- 登录页：带图标输入框、显隐密码、错误条、加载态 ---------- */
+  .login-screen .login-box{overflow:hidden}
+  .login-box .login-card-head{margin-bottom:16px}
+  .login-field .lf-wrap{position:relative;display:block}
+  .login-field .lf-ico{
+    position:absolute;left:13px;top:50%;transform:translateY(-50%);
+    width:19px;height:19px;display:flex;align-items:center;justify-content:center;
+    color:#bba99e;pointer-events:none;transition:color .16s;
+  }
+  .login-field .lf-ico svg{width:19px;height:19px;display:block}
+  .login-field .lf-wrap:focus-within .lf-ico{color:var(--brand-2)}
+  .login-field input{
+    padding-left:42px!important;padding-right:44px!important;
+    text-align:left!important;letter-spacing:.01em!important;font-variant-numeric:normal;
+    transition:border-color .16s,box-shadow .16s,background .16s;
+  }
+  .login-field input[type="password"]{letter-spacing:.05em!important}
+  .login-field input::placeholder{color:#b9a99e;letter-spacing:0}
+  .login-field .lf-act{
+    position:absolute;right:7px;top:50%;transform:translateY(-50%);
+    width:36px;height:36px;padding:0;border:0;border-radius:10px;background:transparent;
+    color:#b3a197;display:flex;align-items:center;justify-content:center;cursor:pointer;
+    transition:background .15s,color .15s;
+  }
+  .login-field .lf-act:hover{background:#f4ebe4;color:var(--ink-2)}
+  .login-field .lf-act:focus-visible{outline:2px solid var(--brand-2);outline-offset:1px}
+  .login-field .lf-act svg{width:20px;height:20px;display:block}
+  .login-field .lf-act[hidden]{display:none}
+  .lf-eye .eye-off{display:none}
+  .lf-eye.on{color:var(--brand)}
+  .lf-eye.on .eye-off{display:block}
+
+  .login-box .login-btn{
+    display:flex;align-items:center;justify-content:center;gap:8px;position:relative;
+  }
+  .login-btn .lb-spin{
+    display:none;width:16px;height:16px;border:2px solid rgba(255,255,255,.38);
+    border-top-color:#fff;border-radius:50%;animation:lbSpin .7s linear infinite;flex:none;
+  }
+  .login-btn.busy .lb-spin{display:inline-block}
+  .login-btn.busy{opacity:.86;cursor:progress}
+  .login-btn:disabled{cursor:not-allowed}
+  @keyframes lbSpin{to{transform:rotate(360deg)}}
+
+  .login-err{transition:padding .15s}
+  .login-err:not(:empty){
+    background:#fdf1ec;border:1px solid #f6d5c6;color:#b23d26;border-radius:10px;
+    padding:8px 11px;line-height:1.55;margin-bottom:10px;display:flex;align-items:flex-start;gap:6px;
+  }
+  .login-err:not(:empty)::before{
+    content:'!';flex:none;width:16px;height:16px;border-radius:50%;background:#d24e33;color:#fff;
+    font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;margin-top:1px;
+  }
+  @keyframes loginShake{
+    10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(3px)}
+    30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}
+  }
+  .login-box.shake{animation:loginShake .42s cubic-bezier(.36,.07,.19,.97)}
+
+  .login-row{gap:8px;flex-wrap:wrap;align-items:center;min-height:24px}
+  .login-remember{gap:7px!important;font-size:12.5px;color:var(--muted)}
+  .login-remember input{width:16px;height:16px;accent-color:var(--brand);margin:0}
+  .login-caps{
+    display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#b23d26;
+    background:#fdf1ec;border:1px solid #f6d5c6;border-radius:999px;padding:3px 9px;line-height:1.3;
+  }
+  .login-caps[hidden]{display:none}
+  .login-caps svg{width:12px;height:12px}
+  .login-foot{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 16px;line-height:1.5}
+  .login-foot span{display:inline-flex;align-items:center;gap:5px}
+  .login-foot svg{width:13px;height:13px;flex:none;opacity:.82}
+  .login-ver{margin-top:10px}
+
+  /* ---------- 密码规则清单 / 强度条 ---------- */
+  .pwd-rules{margin:2px 0 13px}
+  .pwd-rules[hidden]{display:none!important}
+  .pwd-meter{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:9px}
+  .pwd-meter i{height:4px;border-radius:99px;background:#eee2da;transition:background .2s}
+  .pwd-meter[data-lv="1"] i:nth-child(1){background:#e05a3f}
+  .pwd-meter[data-lv="2"] i:nth-child(-n+2){background:#e08b3f}
+  .pwd-meter[data-lv="3"] i:nth-child(-n+3){background:#d2a02d}
+  .pwd-meter[data-lv="4"] i{background:#3f9d7a}
+  .pwd-rule-list{display:flex;flex-wrap:wrap;gap:6px 7px}
+  .pwd-rule-list[hidden]{display:none!important}
+  .prule{
+    display:inline-flex;align-items:center;gap:5px;font-size:11.5px;line-height:1.35;
+    color:#9d8d82;background:#faf5f1;border:1px solid #f0e3da;border-radius:999px;padding:4px 9px;
+    transition:background .18s,color .18s,border-color .18s;
+  }
+  .prule i{width:11px;height:11px;border-radius:50%;border:1.5px solid #d8c6bb;flex:none;position:relative;box-sizing:border-box}
+  .prule.on{color:#2c7c62;background:#edf9f3;border-color:#c9ead9}
+  .prule.on i{background:#3f9d7a;border-color:#3f9d7a}
+  .prule.on i::after{
+    content:'';position:absolute;left:2.5px;top:.5px;width:3.5px;height:6px;
+    border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+  }
+  .modal-box .pwd-rule-list{margin-top:10px}
+
+  /* ---------- 账户设置：密码复杂度卡片 ---------- */
+  .pwd-policy-card{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    margin:14px 0 2px;padding:12px 14px;background:var(--soft);border:1px solid var(--line);border-radius:14px;
+  }
+  .pwd-policy-card .ppc-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .pwd-policy-card .ppc-main b{font-size:12.5px;font-weight:700;color:var(--ink)}
+  .pwd-policy-card .ppc-main span{font-size:12.5px;color:var(--ink-2);line-height:1.55}
+  .pwd-policy-card .ppc-main em{font-style:normal;font-size:11px;color:var(--muted);line-height:1.5}
+  .pwd-policy-card .btn{flex:none}
+  .user-pwd-tip{font-size:11.5px;color:var(--muted);line-height:1.55;margin-top:7px}
+
+  /* ---------- 密码复杂度设置弹窗 ---------- */
+  .modal-box.pwd-pol{width:460px;max-height:90vh;overflow:auto}
+  .modal-box.pwd-pol p.pp-desc{margin-bottom:12px;line-height:1.65;color:var(--muted);font-size:12px}
+  .pp-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pp-preset{
+    display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;
+    padding:10px 12px;border:1.5px solid var(--line-2);background:#fff;border-radius:12px;
+    cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s,box-shadow .15s;
+  }
+  .pp-preset b{font-size:13px;font-weight:700;color:var(--ink)}
+  .pp-preset i{font-style:normal;font-size:11px;color:var(--muted);line-height:1.45}
+  .pp-preset:hover{border-color:var(--brand-3);background:#fffaf8}
+  .pp-preset.on{border-color:var(--brand-2);background:var(--brand-soft);box-shadow:0 0 0 3px rgba(232,102,74,.11)}
+  .pp-preset.on b{color:var(--brand)}
+  .pp-custom{padding:12px 0 2px}
+  .pp-custom[hidden]{display:none}
+  .pp-len{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+  .pp-len label{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);
+    background:#faf6f3;border:1px solid var(--line);border-radius:10px;padding:6px 10px;
+  }
+  .modal-box.pwd-pol .pp-len input{
+    width:72px!important;flex:none;margin:0;padding:6px 4px!important;font-size:14px!important;
+    letter-spacing:0!important;text-align:center!important;border-radius:8px!important;
+    font-variant-numeric:tabular-nums;background:#fff;
+  }
+  .pp-checks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pp-checks label{
+    display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;
+    background:#fff;font-size:12.5px;color:var(--ink-2);cursor:pointer;user-select:none;
+    transition:border-color .15s,background .15s;
+  }
+  .pp-checks label:has(input:checked){border-color:#f2c4b3;background:#fff8f5}
+  .modal-box.pwd-pol .pp-checks input{
+    width:16px!important;height:16px!important;flex:none;margin:0;padding:0!important;
+    letter-spacing:0!important;accent-color:var(--brand-2);border-radius:4px;
+  }
+  .pp-preview{
+    display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:9px 11px;border-radius:11px;
+    background:#fbf6f2;border:1px dashed #ecd9cc;font-size:12px;line-height:1.55;
+  }
+  .pp-preview span{flex:none;color:var(--muted)}
+  .pp-preview b{color:var(--brand);font-weight:600}
+
+  @media (max-width:480px) and (min-width:400px){
+    .login-field input{padding-left:44px!important;padding-right:46px!important}
+    .login-field .lf-ico{left:14px;width:20px;height:20px}
+    .login-field .lf-act{width:40px;height:40px;right:6px}
+    .login-brand{margin-bottom:20px}
+    .pwd-policy-card{padding:12px 14px;border-radius:15px}
+    .pwd-policy-card .btn{padding:8px 12px;font-size:12.5px}
+  }
+  @media (max-width:399px){
+    .login-box{padding:26px 18px 18px}
+    .login-field input{padding-left:40px!important;padding-right:42px!important}
+    .login-field .lf-ico{left:12px;width:18px;height:18px}
+    .login-field .lf-act{width:34px;height:34px;right:5px}
+    .pp-presets,.pp-checks{grid-template-columns:1fr}
+    .pwd-policy-card{flex-direction:column;align-items:flex-start}
+  }
+  @media (max-width:480px){
+    .modal-box.pwd-pol{width:calc(100vw - 28px);padding:20px 18px}
+  }

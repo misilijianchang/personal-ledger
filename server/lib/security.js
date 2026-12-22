@@ -4,7 +4,7 @@ const crypto = require('crypto');
 
 /**
  * 访问密码使用 scrypt 加盐哈希，数据库只保存 salt 与 hash。
- * 密码本身限制为 4-8 位数字（与原单文件版本一致），因此这里额外提高了 scrypt 代价参数。
+ * 密码复杂度由 server/lib/password.js 统一校验（默认至少 8 位、含小写字母和数字），因此这里额外提高了 scrypt 代价参数。
  */
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 

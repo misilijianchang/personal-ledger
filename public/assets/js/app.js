@@ -1337,6 +1337,135 @@
     return cleanRecords(out);
   }
 
+  /* ---------------- 密码复杂度策略（服务端 app_meta.pwd_policy） ---------------- */
+
+  var PWD_PRESETS = {
+    legacy: { preset: 'legacy', minLen: 4, maxLen: 8, digitOnly: true, lower: false, upper: false, digit: false, symbol: false },
+    standard: { preset: 'standard', minLen: 8, maxLen: 32, digitOnly: false, lower: true, upper: false, digit: true, symbol: false },
+    strong: { preset: 'strong', minLen: 10, maxLen: 32, digitOnly: false, lower: true, upper: true, digit: true, symbol: true }
+  };
+  var LOGIN_USER_KEY = 'wb_ledger_last_user';
+  var loginBusy = false;
+  var loginLockTimer = null;
+
+  function clonePolicy(p) { return JSON.parse(JSON.stringify(p)); }
+
+  function normPwdPolicy(p) {
+    if (!p || typeof p !== 'object') return clonePolicy(PWD_PRESETS.standard);
+    var preset = String(p.preset || '').toLowerCase();
+    if (PWD_PRESETS[preset]) return clonePolicy(PWD_PRESETS[preset]);
+    var minLen = Math.round(Number(p.minLen));
+    if (!isFinite(minLen) || !minLen) minLen = 8;
+    minLen = Math.max(4, Math.min(64, minLen));
+    var maxLen = Math.round(Number(p.maxLen));
+    if (!isFinite(maxLen) || !maxLen) maxLen = 32;
+    maxLen = Math.max(minLen, Math.min(64, maxLen));
+    var digitOnly = !!p.digitOnly;
+    return {
+      preset: 'custom', minLen: minLen, maxLen: maxLen, digitOnly: digitOnly,
+      lower: digitOnly ? false : (p.lower !== undefined ? !!p.lower : true),
+      upper: digitOnly ? false : !!p.upper,
+      digit: digitOnly ? false : (p.digit !== undefined ? !!p.digit : true),
+      symbol: digitOnly ? false : !!p.symbol
+    };
+  }
+
+  function currentPwdPolicy() {
+    return normPwdPolicy(auth && auth.pwdPolicy);
+  }
+
+  function pwdRuleText(p) {
+    p = normPwdPolicy(p);
+    if (p.digitOnly) return p.minLen + '-' + p.maxLen + ' 位纯数字';
+    var parts = ['至少 ' + p.minLen + ' 位'];
+    if (p.maxLen < 32) parts.push('最多 ' + p.maxLen + ' 位');
+    var req = [];
+    if (p.lower) req.push('小写字母');
+    if (p.upper) req.push('大写字母');
+    if (p.digit) req.push('数字');
+    if (p.symbol) req.push('特殊字符');
+    if (req.length) parts.push('需包含' + req.join('、'));
+    return parts.join('，');
+  }
+
+  function pwdRuleItems(p) {
+    p = normPwdPolicy(p);
+    if (p.digitOnly) {
+      return [{ label: p.minLen + '-' + p.maxLen + ' 位纯数字', ok: function (s) {
+        return s.length >= p.minLen && s.length <= p.maxLen && /^\d+$/.test(s);
+      } }];
+    }
+    var items = [{ label: '长度 ' + p.minLen + '-' + p.maxLen + ' 位', ok: function (s) {
+      return s.length >= p.minLen && s.length <= p.maxLen;
+    } }];
+    if (p.lower) items.push({ label: '含小写字母', ok: function (s) { return /[a-z]/.test(s); } });
+    if (p.upper) items.push({ label: '含大写字母', ok: function (s) { return /[A-Z]/.test(s); } });
+    if (p.digit) items.push({ label: '含数字', ok: function (s) { return /[0-9]/.test(s); } });
+    if (p.symbol) items.push({ label: '含特殊字符', ok: function (s) { return /[^A-Za-z0-9]/.test(s); } });
+    return items;
+  }
+
+  /** 按当前策略校验密码，通过返回空字符串，否则返回提示文案 */
+  function pwdCheck(pwd, username, policy) {
+    var p = normPwdPolicy(policy || currentPwdPolicy());
+    var s = String(pwd == null ? '' : pwd);
+    if (!s) return '请输入密码';
+    if (s.length < p.minLen) return '密码至少需要 ' + p.minLen + ' 位（当前 ' + s.length + ' 位）';
+    if (s.length > p.maxLen) return '密码最多 ' + p.maxLen + ' 位';
+    if (/\s/.test(s)) return '密码不能包含空格';
+    if (p.digitOnly) {
+      if (!/^\d+$/.test(s)) return '按当前规则，密码只能包含数字（' + p.minLen + '-' + p.maxLen + ' 位）';
+    } else {
+      if (p.lower && !/[a-z]/.test(s)) return '密码需要包含小写字母（a-z）';
+      if (p.upper && !/[A-Z]/.test(s)) return '密码需要包含大写字母（A-Z）';
+      if (p.digit && !/[0-9]/.test(s)) return '密码需要包含数字（0-9）';
+      if (p.symbol && !/[^A-Za-z0-9]/.test(s)) return '密码需要包含特殊字符（如 !@#$% 等）';
+    }
+    if (s.length >= 4) {
+      var same = true;
+      for (var i = 1; i < s.length; i++) if (s.charAt(i) !== s.charAt(0)) { same = false; break; }
+      if (same) return '密码不能全部是相同字符';
+    }
+    var name = String(username || '').trim();
+    if (name && s.toLowerCase() === name.toLowerCase()) return '密码不能与用户名相同';
+    return '';
+  }
+
+  function pwdStrength(pwd) {
+    var s = String(pwd || '');
+    if (!s) return 0;
+    var score = 0;
+    if (s.length >= 8) score += 1;
+    if (s.length >= 12) score += 1;
+    var kinds = 0;
+    if (/[a-z]/.test(s)) kinds++;
+    if (/[A-Z]/.test(s)) kinds++;
+    if (/[0-9]/.test(s)) kinds++;
+    if (/[^A-Za-z0-9]/.test(s)) kinds++;
+    score += Math.max(0, kinds - 1);
+    if (s.length < 6) score = Math.min(score, 1);
+    return Math.max(1, Math.min(4, score));
+  }
+
+  function pwdRulePillsHtml(pwd, username, policy) {
+    var s = String(pwd || '');
+    var items = pwdRuleItems(policy);
+    var html = items.map(function (it) {
+      return '<span class="prule' + (it.ok(s) ? ' on' : '') + '"><i></i>' + esc(it.label) + '</span>';
+    }).join('');
+    var name = String(username || '').trim();
+    if (name) {
+      var same = !!s && s.toLowerCase() === name.toLowerCase();
+      html += '<span class="prule' + (s && !same ? ' on' : '') + '"><i></i>不与用户名相同</span>';
+    }
+    return html;
+  }
+
+  function fillRuleList(elId, pwd, username, policy) {
+    var box = $(elId);
+    if (box) box.innerHTML = pwdRulePillsHtml(pwd, username, policy || currentPwdPolicy());
+  }
+
   /* ---------------- 登录 / 会话 ---------------- */
   /* 密码校验与会话都由服务端（MySQL + HttpOnly Cookie）负责，前端只保留锁定状态 */
 
@@ -1356,7 +1485,7 @@
 
   /* ---------------- 服务端接口 / 同步状态 ---------------- */
 
-  var auth = { hasUser: false, authed: false, username: '', role: 'member', perms: { menus: {}, btns: {} } };
+  var auth = { hasUser: false, authed: false, username: '', role: 'member', perms: { menus: {}, btns: {} }, pwdPolicy: null };
   var sync = { level: 'idle', at: null, err: '', timer: null, busy: false, pending: false, rev: 0 };
 
   function api(path, opt) {
@@ -1535,6 +1664,7 @@
       auth.username = d.username || '';
       auth.role = (d.user && d.user.role) || 'member';
       auth.perms = cleanPerms(d.user && d.user.perms);
+      auth.pwdPolicy = normPwdPolicy(d.pwdPolicy);
       if (!d.hasUser) { showLogin('setup'); return false; }
       if (!d.authed) { showLogin('login'); return false; }
       hideLogin();
@@ -1550,30 +1680,140 @@
     var keep = !!(opts && opts.keep);
     loginMode = mode || (auth.hasUser ? 'login' : 'setup');
     var setup = loginMode === 'setup';
+    clearInterval(loginLockTimer);
+    loginLockTimer = null;
+    loginBusy = false;
+    var policy = currentPwdPolicy();
+
     $('loginUserWrap').hidden = false;
     $('loginUserLabel').textContent = setup ? '管理员用户名' : '用户名';
     $('loginUser').placeholder = setup ? '例如 admin' : '请输入用户名';
-    if (!keep || !$('loginUser').value) $('loginUser').value = setup ? 'admin' : '';
+    if (!keep || !$('loginUser').value) {
+      var remembered = '';
+      if (!setup) { try { remembered = localStorage.getItem(LOGIN_USER_KEY) || ''; } catch (e) { /* 忽略 */ } }
+      $('loginUser').value = setup ? 'admin' : remembered;
+    }
     $('loginPwdLabel').textContent = setup ? '设置访问密码' : '访问密码';
-    $('loginPwd').placeholder = setup ? '设置 4-8 位数字密码' : '请输入 4-8 位数字密码';
+    $('loginPwd').placeholder = setup ? '设置访问密码' : '请输入密码';
+    $('loginPwd').autocomplete = setup ? 'new-password' : 'current-password';
     $('loginPwd2Wrap').hidden = !setup;
+    $('loginPwd2').placeholder = '再次输入密码';
     $('loginSetupTip').hidden = !setup;
+    if (setup) $('loginSetupTip').textContent = '首次使用 · 密码要求：' + pwdRuleText(policy);
+    $('loginHeadTitle').textContent = setup ? '开始使用' : '欢迎回来';
+    $('loginHeadSub').textContent = setup ? '先创建一个管理员账户' : '登录你的个人资金台账';
+    $('loginBrandSub').textContent = setup ? '首次使用，请设置符合规则的访问密码' : '房贷 · 现金流 · 资金台账，一处算清';
     $('loginRow').style.display = setup ? 'none' : '';
-    $('loginMode').textContent = setup ? '首次使用 · 创建管理员' : '账户登录';
-    $('loginOk').textContent = setup ? '创建并进入' : '进入台账';
+    $('loginRules').hidden = !setup;
+    var lbTxt = $('loginOk').querySelector('.lb-txt');
+    if (lbTxt) lbTxt.textContent = setup ? '创建并进入' : '进入台账';
+    setLoginBusy(false);
+    resetPwdEyes();
     if (!keep) {
       $('loginPwd').value = '';
       $('loginPwd2').value = '';
       $('loginRemember').checked = false;
     }
-    $('loginErr').textContent = '';
+    setLoginErr('');
+    $('loginCaps').hidden = true;
     clearLoginBad();
+    if (setup) paintLoginRules();
+    updateLoginClear();
     $('loginPage').hidden = false;
     document.body.classList.add('locked');
     setTimeout(function () {
       var focusId = $('loginUser').value ? 'loginPwd' : 'loginUser';
       try { $(focusId).focus(); } catch (e) { /* 忽略 */ }
-    }, 40);
+    }, 60);
+  }
+
+  function paintLoginRules() {
+    var box = $('loginRuleList');
+    if (!box) return;
+    var pwd = $('loginPwd') ? $('loginPwd').value : '';
+    box.innerHTML = pwdRulePillsHtml(pwd, '', currentPwdPolicy());
+    var meter = $('loginMeter');
+    if (meter) meter.setAttribute('data-lv', pwd ? String(pwdStrength(pwd)) : '0');
+  }
+
+  function resetPwdEyes() {
+    [['loginPwd', 'loginPwdEye'], ['loginPwd2', 'loginPwd2Eye']].forEach(function (pair) {
+      var inp = $(pair[0]), eye = $(pair[1]);
+      if (inp) inp.type = 'password';
+      if (eye) {
+        eye.classList.remove('on');
+        eye.setAttribute('aria-pressed', 'false');
+        eye.setAttribute('aria-label', '显示密码');
+      }
+    });
+  }
+
+  function togglePwdVisible(inputId, btn) {
+    var input = $(inputId);
+    if (!input) return;
+    var show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    if (btn) {
+      btn.classList.toggle('on', show);
+      btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+      btn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    }
+    try {
+      input.focus();
+      var n = input.value.length;
+      if (input.setSelectionRange) input.setSelectionRange(n, n);
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function updateLoginClear() {
+    var btn = $('loginUserClear');
+    if (btn) btn.hidden = !($('loginUser') && $('loginUser').value);
+  }
+
+  function setLoginErr(msg) {
+    var box = $('loginErr');
+    if (box) box.textContent = msg || '';
+  }
+
+  function setLoginBusy(on) {
+    loginBusy = !!on;
+    var btn = $('loginOk');
+    if (!btn) return;
+    btn.disabled = !!on;
+    btn.classList.toggle('busy', !!on);
+    var txt = btn.querySelector('.lb-txt');
+    if (txt) {
+      txt.textContent = on
+        ? (loginMode === 'setup' ? '正在创建…' : '正在登录…')
+        : (loginMode === 'setup' ? '创建并进入' : '进入台账');
+    }
+  }
+
+  function shakeLogin() {
+    var box = document.querySelector('#loginPage .login-box');
+    if (!box) return;
+    box.classList.remove('shake');
+    void box.offsetWidth;
+    box.classList.add('shake');
+    setTimeout(function () { box.classList.remove('shake'); }, 520);
+  }
+
+  function startLoginCountdown(secs) {
+    clearInterval(loginLockTimer);
+    var left = Math.max(1, Math.round(secs));
+    setLoginBusy(true);
+    setLoginErr('尝试次数过多，请 ' + left + ' 秒后再试');
+    loginLockTimer = setInterval(function () {
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(loginLockTimer);
+        loginLockTimer = null;
+        setLoginBusy(false);
+        setLoginErr('');
+        return;
+      }
+      setLoginErr('尝试次数过多，请 ' + left + ' 秒后再试');
+    }, 1000);
   }
 
   /* 标红 / 清除某几个输入框，说明是哪一项没填好 */
@@ -1601,49 +1841,67 @@
   }
 
   function loginSubmit() {
+    if (loginBusy) return;
     // 去掉零宽字符、全角空格等不可见字符，避免「明明输了却算空」
     var name = String($('loginUser').value || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/[\s\u3000]+/g, ' ').trim();
-    var v = $('loginPwd').value.trim();
-    var errBox = $('loginErr');
-    var btn = $('loginOk');
+    var v = $('loginPwd').value;
     var setup = loginMode === 'setup';
+    var policy = currentPwdPolicy();
     var nameOk = !!name;
-    var pwdOk = /^\d{4,8}$/.test(v);
+    var pwdOk = !!v;
 
     if (!nameOk && !pwdOk) {
       markLoginBad(['loginUser', 'loginPwd']);
-      errBox.textContent = '请填写用户名，密码为 4-8 位数字';
+      setLoginErr('请填写用户名和密码');
+      shakeLogin();
       return;
     }
     if (!nameOk) {
       markLoginBad(['loginUser']);
-      errBox.textContent = setup ? '请填写管理员用户名' : '请先填写用户名';
+      setLoginErr(setup ? '请填写管理员用户名' : '请先填写用户名');
+      shakeLogin();
       return;
     }
     if (setup && !/^[A-Za-z0-9_\u4e00-\u9fa5.-]{2,32}$/.test(name)) {
       markLoginBad(['loginUser']);
-      errBox.textContent = '用户名需为 2-32 位，可用中英文、数字、下划线、点或短横线';
+      setLoginErr('用户名需为 2-32 位，可用中英文、数字、下划线、点或短横线');
+      shakeLogin();
       return;
     }
     if (!pwdOk) {
       markLoginBad(['loginPwd']);
-      errBox.textContent = v ? '密码为 4-8 位数字' : '请输入密码';
+      setLoginErr('请输入密码');
+      shakeLogin();
       return;
     }
-    if (setup && v !== $('loginPwd2').value.trim()) {
-      markLoginBad(['loginPwd2']);
-      errBox.textContent = '两次输入的密码不一致';
-      return;
+    if (setup) {
+      var pwdErr = pwdCheck(v, name, policy);
+      if (pwdErr) {
+        markLoginBad(['loginPwd']);
+        setLoginErr(pwdErr);
+        shakeLogin();
+        return;
+      }
+      if (v !== $('loginPwd2').value) {
+        markLoginBad(['loginPwd2']);
+        setLoginErr($('loginPwd2').value ? '两次输入的密码不一致' : '请再次输入密码确认');
+        shakeLogin();
+        return;
+      }
     }
 
     clearLoginBad();
-    errBox.textContent = '';
-    btn.disabled = true;
+    setLoginErr('');
+    setLoginBusy(true);
     api(setup ? '/auth/setup' : '/auth/login', {
       method: 'POST',
-      body: { username: name, password: v, remember: !!$('loginRemember').checked }
+      body: { username: name, password: v, remember: !setup && !!$('loginRemember').checked }
     }).then(function (d) {
-      btn.disabled = false;
+      setLoginBusy(false);
+      if (d && d.pwdPolicy) auth.pwdPolicy = normPwdPolicy(d.pwdPolicy);
+      try { localStorage.setItem(LOGIN_USER_KEY, name); } catch (e) { /* 忽略 */ }
+      $('loginPwd').value = '';
+      $('loginPwd2').value = '';
       auth.hasUser = true;
       auth.authed = true;
       auth.username = d.username || name;
@@ -1656,17 +1914,27 @@
         hideLogin();
         renderCash();
         if (typeof renderUserAdmin === 'function') renderUserAdmin();
-        toast(setup ? '管理员「' + auth.username + '」已创建，欢迎使用' : '已进入台账');
+        if (typeof renderPwdPolicy === 'function') renderPwdPolicy();
+        toast(setup
+          ? '管理员「' + auth.username + '」已创建，欢迎使用'
+          : '已进入台账');
       });
     }).catch(function (err) {
-      btn.disabled = false;
+      setLoginBusy(false);
       var msg = err.message || '登录失败';
-      // 只有「字段没填好」的 400 才标红输入框；凭据错误不指向某个字段
+      // 只有「字段没填好 / 新密码不符合规则」的 400 才标红输入框；凭据错误只标记密码框
       if (err.status === 400) {
         if (/用户名/.test(msg)) markLoginBad(['loginUser']);
-        else if (/密码/.test(msg)) markLoginBad(['loginPwd']);
+        else if (/密码|位|字母|数字|字符|空格/.test(msg)) markLoginBad(['loginPwd']);
+      } else if (err.status === 401 || err.status === 403) {
+        markLoginBad(['loginPwd']);
       }
-      errBox.textContent = msg;
+      if (err.status === 429) {
+        var m = /(\d+)\s*秒/.exec(msg);
+        if (m) { startLoginCountdown(Number(m[1])); return; }
+      }
+      setLoginErr(msg);
+      shakeLogin();
     });
   }
 
@@ -2027,16 +2295,21 @@
     pwdCallback = cb || null;
     var change = mode === 'change';
     var set = mode === 'set';
+    var rule = pwdRuleText(currentPwdPolicy());
     $('pwdTitle').textContent = change ? '修改访问密码' : (set ? '设置访问密码' : '验证密码');
     $('pwdDesc').textContent = change
-      ? '先输入原密码，再设置 4-8 位新数字密码。密码经 scrypt 加盐后存入 MySQL，请勿使用银行卡或支付密码。'
-      : (set ? '设置 4-8 位数字密码，登录台账与查看工资、年终奖都用它。' : '输入访问密码后显示工资与年终奖的真实金额。');
+      ? '先输入原密码，再设置新密码（' + rule + '）。'
+      : (set ? '设置访问密码（' + rule + '），登录台账与查看敏感金额都用它。' : '输入访问密码后显示工资与年终奖的真实金额。');
     $('pwdInput0').value = '';
     $('pwdInput').value = '';
     $('pwdInput2').value = '';
     $('pwdInput0').hidden = !change;
-    $('pwdInput').placeholder = change ? '新密码（4-8 位数字）' : '请输入密码';
+    $('pwdInput').placeholder = change ? '新密码' : (set ? '设置密码' : '请输入密码');
+    $('pwdInput').autocomplete = (change || set) ? 'new-password' : 'current-password';
     $('pwdInput2').hidden = !(change || set);
+    var rules = $('pwdRules');
+    if (rules) rules.hidden = !(change || set);
+    if (change || set) fillRuleList('pwdRules', '', auth.username || '', currentPwdPolicy());
     $('pwdErr').textContent = '';
     $('pwdModal').hidden = false;
     setTimeout(function () { (change ? $('pwdInput0') : $('pwdInput')).focus(); }, 30);
@@ -2050,15 +2323,17 @@
   function pwdError(msg) { $('pwdErr').textContent = msg; }
 
   function submitPwd() {
-    var v = $('pwdInput').value.trim();
+    var v = $('pwdInput').value;
     var btn = $('pwdOk');
 
     if (pwdMode === 'change') {
-      var oldPwd = $('pwdInput0').value.trim();
-      var again = $('pwdInput2').value.trim();
-      if (!/^\d{4,8}$/.test(oldPwd)) { pwdError('请输入 4-8 位原密码'); return; }
-      if (!/^\d{4,8}$/.test(v)) { pwdError('新密码需为 4-8 位数字'); return; }
+      var oldPwd = $('pwdInput0').value;
+      var again = $('pwdInput2').value;
+      if (!oldPwd) { pwdError('请输入原密码'); return; }
+      var nextErr = pwdCheck(v, auth.username || '', currentPwdPolicy());
+      if (nextErr) { pwdError(nextErr); return; }
       if (v !== again) { pwdError('两次输入的新密码不一致'); return; }
+      if (oldPwd === v) { pwdError('新密码与原密码相同'); return; }
       btn.disabled = true;
       api('/auth/password', { method: 'POST', body: { oldPassword: oldPwd, newPassword: v } }).then(function () {
         btn.disabled = false;
@@ -2075,7 +2350,13 @@
       return;
     }
 
-    if (!/^\d{4,8}$/.test(v)) { pwdError('请输入 4-8 位数字'); return; }
+    if (pwdMode === 'set') {
+      var setErr = pwdCheck(v, auth.username || '', currentPwdPolicy());
+      if (setErr) { pwdError(setErr); return; }
+    } else if (!v) {
+      pwdError('请输入密码');
+      return;
+    }
 
     api(pwdMode === 'set' ? '/auth/setup' : '/auth/verify', {
       method: 'POST',
@@ -3322,9 +3603,15 @@
       el.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter' || e.isComposing) return;
         // 用户名框回车：密码还没填就跳到密码框，避免带着空密码提交
-        if (id === 'loginUser' && loginMode === 'login' && !$('loginPwd').value) {
+        if (id === 'loginUser' && !$('loginPwd').value) {
           e.preventDefault();
           $('loginPwd').focus();
+          return;
+        }
+        // 首次设置密码：第一次密码填完回车跳到确认框
+        if (id === 'loginPwd' && loginMode === 'setup' && $('loginPwd').value && !$('loginPwd2').value) {
+          e.preventDefault();
+          $('loginPwd2').focus();
           return;
         }
         e.preventDefault();
@@ -3332,9 +3619,80 @@
       });
       el.addEventListener('input', function () {
         clearLoginBad();
-        if ($('loginErr').textContent) $('loginErr').textContent = '';
+        if ($('loginErr').textContent) setLoginErr('');
+        if (id === 'loginUser') {
+          updateLoginClear();
+          if (loginMode === 'setup') paintLoginRules();
+        }
+        if (id === 'loginPwd' && loginMode === 'setup') paintLoginRules();
       });
     });
+    ['loginPwd', 'loginPwd2'].forEach(function (id) {
+      var el = $(id);
+      ['keydown', 'keyup'].forEach(function (ev) {
+        el.addEventListener(ev, function (e) {
+          var caps = false;
+          try { caps = !!(e.getModifierState && e.getModifierState('CapsLock')); } catch (err) { caps = false; }
+          $('loginCaps').hidden = !caps;
+        });
+      });
+      el.addEventListener('blur', function () { $('loginCaps').hidden = true; });
+    });
+    $('loginPwdEye').addEventListener('click', function () { togglePwdVisible('loginPwd', this); });
+    $('loginPwd2Eye').addEventListener('click', function () { togglePwdVisible('loginPwd2', this); });
+    $('loginUserClear').addEventListener('click', function () {
+      $('loginUser').value = '';
+      updateLoginClear();
+      try { $('loginUser').focus(); } catch (e) { /* 忽略 */ }
+    });
+    ['pwdInput', 'pwdInput2'].forEach(function (id) {
+      $(id).addEventListener('input', function () {
+        if (pwdMode === 'change' || pwdMode === 'set') {
+          fillRuleList('pwdRules', $('pwdInput').value, auth.username || '', currentPwdPolicy());
+        }
+      });
+    });
+    $('upPwd').addEventListener('input', function () {
+      fillRuleList('upPwdRules', this.value, upTarget ? upTarget.username : '', currentPwdPolicy());
+    });
+
+    /* 密码复杂度设置弹窗 */
+    var ppEdit = $('pwdPolicyEdit');
+    if (ppEdit) ppEdit.addEventListener('click', openPwdPolicy);
+    var ppBox = $('pwdPolicyModal');
+    if (ppBox) {
+      ppBox.addEventListener('click', function (e) { if (e.target === ppBox) ppBox.hidden = true; });
+      var ppPresets = $('ppPresets');
+      if (ppPresets) ppPresets.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-pp-preset]');
+        if (!b) return;
+        var mode = b.getAttribute('data-pp-preset');
+        if (mode === 'custom' && ppMode !== 'custom') {
+          var base = PWD_PRESETS[ppMode] ? clonePolicy(PWD_PRESETS[ppMode]) : null;
+          if (!base || base.digitOnly) {
+            base = { minLen: 8, maxLen: 32, digitOnly: false, lower: true, upper: false, digit: true, symbol: false };
+          }
+          fillPolicyFields(base);
+        }
+        setPolicyModeUi(mode);
+      });
+      ['ppMinLen', 'ppMaxLen'].forEach(function (id) {
+        $(id).addEventListener('input', function () {
+          if (ppMode !== 'custom') setPolicyModeUi('custom');
+          else paintPolicyPreview();
+        });
+      });
+      ['ppLower', 'ppUpper', 'ppDigit', 'ppSymbol'].forEach(function (id) {
+        $(id).addEventListener('change', function () {
+          if (ppMode !== 'custom') setPolicyModeUi('custom');
+          else paintPolicyPreview();
+        });
+      });
+    }
+    var ppCancel = $('ppCancel');
+    if (ppCancel) ppCancel.addEventListener('click', function () { $('pwdPolicyModal').hidden = true; });
+    var ppSaveBtn = $('ppSave');
+    if (ppSaveBtn) ppSaveBtn.addEventListener('click', savePwdPolicy);
     $('btnLogout').addEventListener('click', logout);
   }
 
@@ -4533,6 +4891,7 @@
       : '还没有选择备份文件夹。开启自动备份前，请先在备份面板里选一个本地文件夹。';
     renderPermLists();
     renderWho();
+    renderPwdPolicy();
     renderUserAdmin();
     var ch = $('updChannel');
     if (ch) ch.textContent = updChannelLabel();
@@ -4551,6 +4910,109 @@
       return '<label class="perm-item' + (on ? '' : ' off') + '"><span>' + b.name + '</span>' +
         '<input type="checkbox" data-perm="btns" data-key="' + b.key + '"' + (on ? ' checked' : '') + '></label>';
     }).join('');
+  }
+
+  /* ---------- 密码复杂度设置（管理员） ---------- */
+
+  var ppMode = 'standard';
+
+  function renderPwdPolicy() {
+    var p = currentPwdPolicy();
+    var text = pwdRuleText(p);
+    var sum = $('pwdPolicySummary');
+    if (sum) sum.textContent = text;
+    var edit = $('pwdPolicyEdit');
+    if (edit) edit.hidden = !(auth.authed && auth.role === 'admin');
+    var tip = $('nuPwdTip');
+    if (tip) tip.textContent = '新用户密码需满足：' + text + '（且不能与用户名相同）';
+    var np = $('nuPwd');
+    if (np) np.title = '密码要求：' + text;
+    var tip2 = $('loginSetupTip');
+    if (tip2 && loginMode === 'setup' && $('loginPage') && !$('loginPage').hidden) {
+      tip2.textContent = '首次使用 · 密码要求：' + text;
+    }
+    var rules = $('pwdRules');
+    if (rules && !rules.hidden) fillRuleList('pwdRules', $('pwdInput') ? $('pwdInput').value : '', auth.username || '', p);
+  }
+
+  function ppFormPolicy() {
+    if (ppMode !== 'custom') return { preset: ppMode };
+    return {
+      preset: 'custom',
+      minLen: Math.round(Number($('ppMinLen').value) || 0),
+      maxLen: Math.round(Number($('ppMaxLen').value) || 0),
+      digitOnly: false,
+      lower: $('ppLower').checked,
+      upper: $('ppUpper').checked,
+      digit: $('ppDigit').checked,
+      symbol: $('ppSymbol').checked
+    };
+  }
+
+  function paintPolicyPreview() {
+    var prev = $('ppPreview');
+    if (!prev) return;
+    if (ppMode !== 'custom') {
+      prev.textContent = pwdRuleText(PWD_PRESETS[ppMode] || PWD_PRESETS.standard);
+      return;
+    }
+    var raw = ppFormPolicy();
+    if (!(raw.minLen >= 4 && raw.minLen <= 64)) { prev.textContent = '最小长度需为 4-64 位'; return; }
+    if (!(raw.maxLen >= 4 && raw.maxLen <= 64)) { prev.textContent = '最大长度需为 4-64 位'; return; }
+    if (raw.maxLen < raw.minLen) { prev.textContent = '最大长度不能小于最小长度'; return; }
+    prev.textContent = pwdRuleText(raw);
+  }
+
+  function fillPolicyFields(p) {
+    $('ppMinLen').value = p.minLen;
+    $('ppMaxLen').value = p.maxLen;
+    $('ppLower').checked = !!p.lower;
+    $('ppUpper').checked = !!p.upper;
+    $('ppDigit').checked = !!p.digit;
+    $('ppSymbol').checked = !!p.symbol;
+  }
+
+  function setPolicyModeUi(mode) {
+    ppMode = mode;
+    document.querySelectorAll('#ppPresets .pp-preset').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-pp-preset') === mode);
+    });
+    var custom = $('ppCustom');
+    if (custom) custom.hidden = mode !== 'custom';
+    paintPolicyPreview();
+  }
+
+  function openPwdPolicy() {
+    var p = currentPwdPolicy();
+    ppMode = PWD_PRESETS[p.preset] ? p.preset : 'custom';
+    fillPolicyFields(p);
+    $('ppErr').textContent = '';
+    $('pwdPolicyModal').hidden = false;
+    setPolicyModeUi(ppMode);
+  }
+
+  function savePwdPolicy() {
+    var raw = ppFormPolicy();
+    var errBox = $('ppErr');
+    errBox.textContent = '';
+    if (raw.preset === 'custom') {
+      if (!(raw.minLen >= 4 && raw.minLen <= 64)) { errBox.textContent = '最小长度需为 4-64 位'; return; }
+      if (!(raw.maxLen >= 4 && raw.maxLen <= 64)) { errBox.textContent = '最大长度需为 4-64 位'; return; }
+      if (raw.maxLen < raw.minLen) { errBox.textContent = '最大长度不能小于最小长度'; return; }
+    }
+    var btn = $('ppSave');
+    btn.disabled = true;
+    api('/settings/password', { method: 'PUT', body: { policy: raw } }).then(function (d) {
+      btn.disabled = false;
+      auth.pwdPolicy = normPwdPolicy(d.policy);
+      $('pwdPolicyModal').hidden = true;
+      renderPwdPolicy();
+      if (loginMode === 'setup' && !$('loginPage').hidden) paintLoginRules();
+      toast('密码复杂度已更新：' + (d.rule || pwdRuleText(auth.pwdPolicy)));
+    }).catch(function (err) {
+      btn.disabled = false;
+      errBox.textContent = err.message || '保存失败';
+    });
   }
 
   /* ---------- 用户管理（仅管理员） ---------- */
@@ -4663,11 +5125,12 @@
 
   function addUser() {
     var name = $('nuName').value.trim();
-    var pwd = $('nuPwd').value.trim();
+    var pwd = $('nuPwd').value;
     var display = $('nuDisplay').value.trim();
     var role = $('nuRole').value;
     if (!name) { toast('请填写用户名', true); return; }
-    if (!/^\d{4,8}$/.test(pwd)) { toast('密码需为 4-8 位数字', true); return; }
+    var pwdErr = pwdCheck(pwd, name, currentPwdPolicy());
+    if (pwdErr) { toast(pwdErr, true); return; }
 
     $('nuAdd').disabled = true;
     api('/users', { method: 'POST', body: { username: name, password: pwd, role: role, displayName: display } })
@@ -4689,8 +5152,10 @@
   function openPwdReset(u) {
     upTarget = u;
     $('upTitle').textContent = '重置「' + u.username + '」的密码';
-    $('upDesc').textContent = '设置后该账户当前登录会立即失效，需要用新密码重新登录。';
+    $('upDesc').textContent = '设置后该账户当前登录会立即失效，需要用新密码重新登录。新密码需满足：' +
+      pwdRuleText(currentPwdPolicy()) + '。';
     $('upPwd').value = '';
+    fillRuleList('upPwdRules', '', u.username, currentPwdPolicy());
     $('upErr').textContent = '';
     $('userPwdModal').hidden = false;
     setTimeout(function () { try { $('upPwd').focus(); } catch (e) { /* 忽略 */ } }, 40);
@@ -4698,8 +5163,9 @@
 
   function submitPwdReset() {
     if (!upTarget) return;
-    var pwd = $('upPwd').value.trim();
-    if (!/^\d{4,8}$/.test(pwd)) { $('upErr').textContent = '密码需为 4-8 位数字'; return; }
+    var pwd = $('upPwd').value;
+    var pwdErr = pwdCheck(pwd, upTarget.username, currentPwdPolicy());
+    if (pwdErr) { $('upErr').textContent = pwdErr; return; }
     $('upOk').disabled = true;
     api('/users/' + upTarget.id + '/password', { method: 'POST', body: { password: pwd } })
       .then(function (d) {

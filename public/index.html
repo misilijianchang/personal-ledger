@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.5.1.1"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.1">
+<script src="/assets/js/boot.js?v=1.5.1.2"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.2">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -47,39 +47,56 @@
         <div><b>到期提醒</b><i>还款日、记账日与待办统一收进日程</i></div>
       </div>
     </div>
-    <p class="lh-foot">数据存于你自己的 MySQL · 电脑与手机同源访问</p>
+    <p class="lh-foot">数据存于你自己的服务器 · 电脑与手机同源访问</p>
   </div>
   <div class="login-box">
     <div class="login-card-head">
-      <b>欢迎回来</b>
-      <span>登录你的个人资金台账</span>
+      <b id="loginHeadTitle">欢迎回来</b>
+      <span id="loginHeadSub">登录你的个人资金台账</span>
     </div>
     <div class="login-brand">
       <div class="login-logo">资</div>
       <h1>个人资金台账管家</h1>
-      <p>房贷 · 现金流 · 资金台账，一处算清</p>
-      <p class="login-setup-tip" id="loginSetupTip" hidden>首次使用，请设置一个 4-8 位数字密码</p>
+      <p id="loginBrandSub">房贷 · 现金流 · 资金台账，一处算清</p>
+      <p class="login-setup-tip" id="loginSetupTip" hidden>首次使用，先创建管理员账户</p>
     </div>
     <div class="login-field" id="loginUserWrap">
       <label for="loginUser" id="loginUserLabel">用户名</label>
-      <input id="loginUser" type="text" maxlength="32" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="请输入用户名" aria-label="用户名">
+      <div class="lf-wrap">
+        <span class="lf-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.8-3.6 3.6-5.7 7.2-5.7s6.4 2.1 7.2 5.7"/></svg></span>
+        <input id="loginUser" type="text" maxlength="32" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="请输入用户名" aria-label="用户名">
+        <button type="button" class="lf-act lf-clear" id="loginUserClear" tabindex="-1" aria-label="清空用户名" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+      </div>
     </div>
     <div class="login-field">
       <label id="loginPwdLabel" for="loginPwd">访问密码</label>
-      <input id="loginPwd" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" enterkeyhint="go" placeholder="请输入 4-8 位数字密码" aria-label="访问密码">
+      <div class="lf-wrap">
+        <span class="lf-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/><circle cx="12" cy="15.5" r="1.3"/></svg></span>
+        <input id="loginPwd" type="password" maxlength="64" autocomplete="current-password" enterkeyhint="go" placeholder="请输入密码" aria-label="访问密码">
+        <button type="button" class="lf-act lf-eye" id="loginPwdEye" aria-label="显示密码" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-off" d="m4 4 16 16"/></svg></button>
+      </div>
     </div>
     <div class="login-field" id="loginPwd2Wrap" hidden>
       <label for="loginPwd2">确认密码</label>
-      <input id="loginPwd2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="再次输入密码" aria-label="确认密码">
+      <div class="lf-wrap">
+        <span class="lf-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/><path d="m9.4 15.6 1.8 1.8 3.6-3.7"/></svg></span>
+        <input id="loginPwd2" type="password" maxlength="64" autocomplete="new-password" enterkeyhint="go" placeholder="再次输入密码" aria-label="确认密码">
+        <button type="button" class="lf-act lf-eye" id="loginPwd2Eye" aria-label="显示密码" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-off" d="m4 4 16 16"/></svg></button>
+      </div>
+    </div>
+    <div class="pwd-rules" id="loginRules" hidden>
+      <div class="pwd-meter" id="loginMeter" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="pwd-rule-list" id="loginRuleList"></div>
     </div>
     <div class="login-row" id="loginRow">
-      <label for="loginRemember"><input type="checkbox" id="loginRemember">7 天内免登录</label>
-      <span id="loginMode">账户密码登录</span>
+      <label class="login-remember" for="loginRemember"><input type="checkbox" id="loginRemember"><span>7 天内免登录</span></label>
+      <span class="login-caps" id="loginCaps" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 11 6-6 6 6"/><path d="M8.5 11v7h7v-7"/></svg>大写锁定已开启</span>
     </div>
-    <div class="login-err" id="loginErr"></div>
-    <button class="login-btn" type="button" id="loginOk">进入台账</button>
+    <div class="login-err" id="loginErr" role="alert" aria-live="polite"></div>
+    <button class="login-btn" type="button" id="loginOk"><span class="lb-spin" aria-hidden="true"></span><span class="lb-txt">进入台账</span></button>
     <div class="login-foot">
-      <b>说明：</b>密码经 scrypt 加盐后保存在服务端 MySQL，登录状态由 HttpOnly 会话 Cookie 校验；台账数据同样存放在数据库，换设备用同一地址登录即可。
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 5 6v5.4c0 4.3 2.9 7.8 7 9.4 4.1-1.6 7-5.1 7-9.4V6Z"/><path d="m9 12 2.1 2.1L15.2 10"/></svg>数据存于自有服务器</span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>加密保存，会话保护</span>
     </div>
     <div class="login-ver">
       <span class="login-ver-tag" id="loginVer">v1.5.1</span>
@@ -976,6 +993,14 @@
               <span class="acct-sub">台账数据保存在服务端 MySQL · 库 personal_ledger</span>
             </div>
           </div>
+          <div class="pwd-policy-card" id="pwdPolicyCard">
+            <div class="ppc-main">
+              <b>密码复杂度</b>
+              <span id="pwdPolicySummary">—</span>
+              <em>适用于新设、修改与重置密码，已有旧密码仍可正常登录</em>
+            </div>
+            <button class="btn ghost small" type="button" id="pwdPolicyEdit" hidden>调整规则</button>
+          </div>
           <div class="set-actions">
             <button class="btn ghost" type="button" id="setPwd">修改访问密码</button>
             <button class="btn ghost danger" type="button" id="setLogout">退出登录</button>
@@ -1021,13 +1046,14 @@
             <div class="user-form">
               <input id="nuName" type="text" maxlength="32" placeholder="用户名 2-32 位" autocomplete="off">
               <input id="nuDisplay" type="text" maxlength="64" placeholder="显示名（可选）" autocomplete="off">
-              <input id="nuPwd" type="password" inputmode="numeric" maxlength="8" placeholder="4-8 位数字密码" autocomplete="new-password">
+              <input id="nuPwd" type="password" maxlength="64" placeholder="设置登录密码" autocomplete="new-password">
               <select id="nuRole">
                 <option value="member">普通用户</option>
                 <option value="admin">管理员</option>
               </select>
               <button class="btn primary" type="button" id="nuAdd">添加</button>
             </div>
+            <p class="user-pwd-tip" id="nuPwdTip">—</p>
           </div>
           <p class="set-note">每个账户有独立的台账、资料与日程，互相看不到；普通用户无法进入本页。</p>
         </div>
@@ -1044,7 +1070,8 @@
   <div class="modal-box">
     <h3 id="upTitle">重置密码</h3>
     <p id="upDesc">—</p>
-    <input id="upPwd" type="password" inputmode="numeric" maxlength="8" placeholder="4-8 位数字密码" autocomplete="new-password">
+    <input id="upPwd" type="password" maxlength="64" placeholder="请输入新密码" autocomplete="new-password">
+    <div class="pwd-rule-list" id="upPwdRules"></div>
     <div class="modal-err" id="upErr"></div>
     <div class="modal-acts">
       <button class="btn ghost" type="button" id="upCancel">取消</button>
@@ -1130,9 +1157,10 @@
   <div class="modal-box">
     <h3 id="pwdTitle">验证密码</h3>
     <p id="pwdDesc">输入密码后显示工资与年终奖金额</p>
-    <input id="pwdInput0" class="mt" type="password" inputmode="numeric" maxlength="8" placeholder="原密码" autocomplete="current-password" hidden>
-    <input id="pwdInput" type="password" inputmode="numeric" maxlength="8" placeholder="请输入密码">
-    <input id="pwdInput2" class="mt" type="password" inputmode="numeric" maxlength="8" placeholder="再次输入密码" autocomplete="new-password" hidden>
+    <input id="pwdInput0" class="mt" type="password" maxlength="64" placeholder="原密码" autocomplete="current-password" hidden>
+    <input id="pwdInput" type="password" maxlength="64" placeholder="请输入密码" autocomplete="off">
+    <input id="pwdInput2" class="mt" type="password" maxlength="64" placeholder="再次输入新密码" autocomplete="new-password" hidden>
+    <div class="pwd-rule-list" id="pwdRules" hidden></div>
     <div class="modal-err" id="pwdErr"></div>
     <div class="modal-acts">
       <button class="btn ghost" type="button" id="pwdCancel">取消</button>
@@ -1180,6 +1208,37 @@
   </div>
 </div>
 
+<div class="modal" id="pwdPolicyModal" hidden>
+  <div class="modal-box pwd-pol">
+    <h3>密码复杂度</h3>
+    <p class="pp-desc">选择预设或自定义规则。只校验新设、修改与重置的密码，已有旧密码仍可正常登录。</p>
+    <div class="pp-presets" id="ppPresets">
+      <button type="button" class="pp-preset" data-pp-preset="legacy"><b>宽松</b><i>4-8 位纯数字</i></button>
+      <button type="button" class="pp-preset" data-pp-preset="standard"><b>标准</b><i>至少 8 位，含字母和数字</i></button>
+      <button type="button" class="pp-preset" data-pp-preset="strong"><b>严格</b><i>至少 10 位，含大小写、数字和符号</i></button>
+      <button type="button" class="pp-preset" data-pp-preset="custom"><b>自定义</b><i>自由组合长度与字符要求</i></button>
+    </div>
+    <div class="pp-custom" id="ppCustom" hidden>
+      <div class="pp-len">
+        <label><span>最小长度</span><input id="ppMinLen" type="number" min="4" max="64" step="1" inputmode="numeric"></label>
+        <label><span>最大长度</span><input id="ppMaxLen" type="number" min="4" max="64" step="1" inputmode="numeric"></label>
+      </div>
+      <div class="pp-checks">
+        <label><input type="checkbox" id="ppLower"><span>小写字母 a-z</span></label>
+        <label><input type="checkbox" id="ppUpper"><span>大写字母 A-Z</span></label>
+        <label><input type="checkbox" id="ppDigit"><span>数字 0-9</span></label>
+        <label><input type="checkbox" id="ppSymbol"><span>特殊字符 !@#$%</span></label>
+      </div>
+    </div>
+    <div class="pp-preview"><span>当前规则</span><b id="ppPreview">—</b></div>
+    <div class="modal-err" id="ppErr"></div>
+    <div class="modal-acts">
+      <button class="btn ghost" type="button" id="ppCancel">取消</button>
+      <button class="btn primary" type="button" id="ppSave">保存规则</button>
+    </div>
+  </div>
+</div>
+
 <!-- 手机端底部操作面板（顶栏「更多」打开：收纳填入示例 / 导入 / 备份 / 导出等按钮） -->
 <div class="mob-sheet" id="mobSheet" hidden>
   <div class="mob-sheet-mask" data-sheet-close></div>
@@ -1191,6 +1250,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.5.1.1"></script>
+<script src="/assets/js/app.js?v=1.5.1.2"></script>
 </body>
 </html>

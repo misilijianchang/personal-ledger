@@ -755,6 +755,38 @@ public class Repository {
         }
     }
 
+    /** 读取 APP_META 的单个配置值，不存在返回 null */
+    public String getMeta(String key) throws SQLException {
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT V FROM app_meta WHERE K = ?")) {
+            ps.setString(1, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
+    }
+
+    /** 写入或更新 APP_META 配置值 */
+    public void setMeta(String key, String value) throws SQLException {
+        try (Connection conn = Database.getConnection()) {
+            int n;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE app_meta SET V = ?, UPDATED_AT = SYSDATE WHERE K = ?")) {
+                setVarchar(ps, 1, value);
+                ps.setString(2, key);
+                n = ps.executeUpdate();
+            }
+            if (n == 0) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO app_meta (K, V, UPDATED_AT) VALUES (?, ?, SYSDATE)")) {
+                    ps.setString(1, key);
+                    setVarchar(ps, 2, value);
+                    ps.executeUpdate();
+                }
+            }
+        }
+    }
+
     /** 健康检查 */
     public Map<String, Object> health() throws SQLException {
         String server = "Oracle";

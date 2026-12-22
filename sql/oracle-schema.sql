@@ -26,7 +26,7 @@
 CREATE SEQUENCE app_user_seq START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
 CREATE SEQUENCE change_log_seq START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
 
-/* 元数据 / 结构版本 ------------------------------------------------------- */
+/* 元数据 / 结构版本（k=schema_version 结构版本；k=pwd_policy 为密码复杂度策略 JSON，可选） */
 CREATE TABLE app_meta (
   k          VARCHAR2(64 CHAR)  NOT NULL,
   v          VARCHAR2(255 CHAR) NOT NULL,

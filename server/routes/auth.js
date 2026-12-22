@@ -4,6 +4,7 @@ const express = require('express');
 const config = require('../config');
 const repo = require('../repository');
 const permsLib = require('../lib/perms');
+const pwdLib = require('../lib/password');
 const { readCookie, asyncRoute, clientIp, httpError } = require('../lib/http');
 
 const router = express.Router();
@@ -53,10 +54,17 @@ function clearSessionCookie(res) {
   res.clearCookie(config.session.cookie, { path: '/' });
 }
 
-function assertPassword(plain) {
-  if (!config.passwordPattern.test(String(plain || ''))) {
-    throw httpError(400, '密码需为 4-8 位数字');
-  }
+/** 当前密码复杂度策略（app_meta.pwd_policy，未配置时用默认规则） */
+async function getPwdPolicy() {
+  const raw = await repo.getMeta('pwd_policy');
+  return pwdLib.parse(raw);
+}
+
+/** 按当前策略校验强度（用于新设 / 修改 / 重置密码，不用于登录） */
+async function assertPassword(plain, username) {
+  const policy = await getPwdPolicy();
+  const err = pwdLib.check(String(plain == null ? '' : plain), policy, { username: username || '' });
+  if (err) throw httpError(400, err);
 }
 
 /** 校验并规范化用户名；非法时抛 400 */
@@ -138,6 +146,7 @@ router.get('/status', asyncRoute(async function (req, res) {
       perms: req.user.perms
     } : null,
     username: req.user ? req.user.username : null,
+    pwdPolicy: await getPwdPolicy(),
     version: config.app.version,
     build: config.app.build
   });
@@ -166,7 +175,7 @@ router.post('/setup', asyncRoute(async function (req, res) {
   const body = req.body || {};
   const username = assertUsername(body.username || 'admin');
   const pwd = String(body.password || '');
-  assertPassword(pwd);
+  await assertPassword(pwd, username);
 
   const created = await repo.createUser({
     username: username,
@@ -202,7 +211,9 @@ router.post('/login', asyncRoute(async function (req, res) {
   const username = String(body.username || '').trim();
   const pwd = String(body.password || '');
   if (!username) throw httpError(400, '请输入用户名');
-  if (!config.passwordPattern.test(pwd)) throw httpError(400, '请输入 4-8 位数字密码');
+  if (!pwd) throw httpError(400, '请输入密码');
+  // 登录不校验复杂度：启用更严格的规则后，历史旧密码仍可正常登录
+  if (pwd.length > 128) throw httpError(400, '密码不正确');
 
   const user = await repo.findUserByUsername(username);
   const pass = user ? await repo.checkPassword(user, pwd) : false;
@@ -264,7 +275,7 @@ router.post('/password', requireAuth, asyncRoute(async function (req, res) {
   const nextPwd = String((req.body && req.body.newPassword) || '');
 
   if (!(await repo.checkPassword(user, oldPwd))) throw httpError(401, '原密码不正确');
-  assertPassword(nextPwd);
+  await assertPassword(nextPwd, user.username);
   if (oldPwd === nextPwd) throw httpError(400, '新密码与原密码相同');
 
   await repo.updatePassword(user.id, nextPwd);
@@ -285,6 +296,7 @@ module.exports = {
   loadSession,
   clearSessionCookie,
   setSessionCookie,
+  getPwdPolicy,
   assertPassword,
   assertUsername,
   publicUser

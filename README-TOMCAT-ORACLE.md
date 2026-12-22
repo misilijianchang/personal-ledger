@@ -207,7 +207,9 @@ cd personal-ledger-tomcat-oracle-1.5.1
 
 > **手机端固定比例**：页面 `viewport` 已设 `maximum-scale=1, user-scalable=no`，并用 CSS `touch-action: pan-x pan-y` 与 JS 拦截双指手势；iOS 壳同时在 `RootViewController` 里关闭了 `WKWebView` 捏合缩放，手机端（浏览器 / 主屏 PWA / iOS App）均不可放大。
 
-> **手机端布局（iPhone 15 Plus 等大屏手机）**：≤1080px 使用 App 化界面——单行标题栏（页面标题 + 同步点 + 「⋯」更多面板）、固定底部标签栏（首页 / 试算 / 贷款 / 现金 / 资料 / 我的）、「我的」二级页顶栏返回键；400–480px 竖屏自动启用大屏字号与 44px 触控尺寸。更新后如手机仍显示旧样式，请强制刷新或在「我的 → 版本与更新」确认版本，资源查询串已升级为 `?v=1.5.1.1`。
+> **手机端布局（iPhone 15 Plus 等大屏手机）**：≤1080px 使用 App 化界面——单行标题栏（页面标题 + 同步点 + 「⋯」更多面板）、固定底部标签栏（首页 / 试算 / 贷款 / 现金 / 资料 / 我的）、「我的」二级页顶栏返回键；400–480px 竖屏自动启用大屏字号与 44px 触控尺寸。更新后如手机仍显示旧样式，请强制刷新或在「我的 → 版本与更新」确认版本，资源查询串已升级为 `?v=1.5.1.2`。
+>
+> **密码复杂度与登录页（本次更新，无需改表）**：管理员可在「设置 → 账户与数据 → 密码复杂度」选择宽松（4-8 位纯数字）/ 标准（默认：至少 8 位，含小写字母和数字）/ 严格（至少 10 位，含大小写字母、数字、特殊字符）/ 自定义规则；策略保存在 `APP_META` 的 `pwd_policy` 行（不存在时按默认标准规则），只作用于新设 / 修改 / 重置密码，已有旧密码仍可登录。登录页已加入图标输入框、显示/隐藏密码、错误提示、加载态、大写锁定提示与首次创建时的实时密码规则清单。
 
 > **只想更新手机端/网页应用（不上传整个部署包）**：把 `dist/tomcat/xfbiderjc-1.5.1.zip`（或整个 `xfbiderjc/` 文件夹）上传到服务器，停 Tomcat 后解压/复制到 `/opt/tomcat/webapps/xfbiderjc/`（覆盖旧目录），并把 `webapps/xfbiderjc.war` 移走，再启动 Tomcat 即可。或者上传新的完整部署包后执行 `bash deploy/tomcat/install.sh --restart`（脚本会自动备份旧目录、移走旧 WAR、复制新目录并重启）。
 
@@ -260,7 +262,7 @@ curl -s http://127.0.0.1:8888/xfbiderjc/api/health
 
 正常返回 `"ok":true`、`"version":"1.5.1"`、`"db":{"ok":true,"schemaVersion":"3",...}`。若返回 503，看返回的 `message`（连接不上 Oracle / 表不存在）以及 `logs/catalina.out`。
 
-浏览器访问对外发布地址 `https://ledger.example.com:9443/xfbiderjc/`（内网可直连 `http://192.0.2.10:8888/xfbiderjc/`），首次会提示创建管理员（用户名 2-32 位，密码 4-8 位数字）。若走服务器直连地址，请确认防火墙放行 `8888`（见第六节）。
+浏览器访问对外发布地址 `https://ledger.example.com:9443/xfbiderjc/`（内网可直连 `http://192.0.2.10:8888/xfbiderjc/`），首次会提示创建管理员（用户名 2-32 位，密码默认至少 8 位并需包含小写字母和数字；创建后管理员可在「设置 → 账户与数据 → 密码复杂度」调整规则）。若走服务器直连地址，请确认防火墙放行 `8888`（见第六节）。
 
 对外发布健康检查（当前已部署实例应返回 `ok:true`、`version:1.5.1`、`db.ok:true`）：
 
@@ -463,7 +465,7 @@ sh /opt/tomcat/bin/shutdown.sh; sleep 2; sh /opt/tomcat/bin/startup.sh
 
 ## 十、安全建议
 
-- 登录密码限定 4-8 位数字，抗暴力破解能力弱。**不要直接暴露在公网**：建议只开内网 / 安全组白名单，或配置 Tomcat HTTPS（`server.xml` 的 SSL Connector，证书可用 certbot 或企业证书）并把 `session.secure=true`。
+- 默认密码规则为至少 8 位且需包含小写字母和数字，建议保持「标准」或切到「严格」；**不要直接暴露在公网**：建议只开内网 / 安全组白名单，或配置 Tomcat HTTPS（`server.xml` 的 SSL Connector，证书可用 certbot 或企业证书）并把 `session.secure=true`。
 - 应用自带同 IP 连续 5 次失败锁定 60 秒的保护，但不足以防御分布式爆破。
 - 配置文件含数据库密码，保持 `640` 权限，仅 Tomcat 运行用户可读。
 - 定期用 Oracle 官方方式备份，并验证可恢复。

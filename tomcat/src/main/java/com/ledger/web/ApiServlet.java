@@ -9,6 +9,7 @@ import com.ledger.db.Repository;
 import com.ledger.service.UpdateService;
 import com.ledger.util.ApiException;
 import com.ledger.util.Json;
+import com.ledger.util.PasswordPolicy;
 import com.ledger.util.Perms;
 
 import javax.servlet.ServletException;
@@ -38,7 +39,6 @@ public class ApiServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
     private static final int MAX_BODY = 4 * 1024 * 1024;
     private static final long STARTED_AT = System.currentTimeMillis();
-    private static final Pattern PWD_RE = Pattern.compile("^\\d{4,8}$");
     private static final Pattern USERNAME_RE = Pattern.compile("^[A-Za-z0-9_\\u4e00-\\u9fa5.-]{2,32}$");
     private static final Pattern ID_RE = Pattern.compile("^/users/([^/]+)$");
     private static final Pattern PWD_PATH_RE = Pattern.compile("^/users/([^/]+)/password$");
@@ -123,6 +123,12 @@ public class ApiServlet extends HttpServlet {
                 if ("PATCH".equals(c.method)) return handleUserPatch(c, id);
                 if ("DELETE".equals(c.method)) return handleUserDelete(c, id);
             }
+        }
+
+        /* ---------- /settings ---------- */
+        if ("/settings/password".equals(p)) {
+            if ("GET".equals(c.method)) { requireAuth(c); return handleGetPwdPolicy(c); }
+            if ("PUT".equals(c.method)) { requireAdmin(c); return handleSetPwdPolicy(c); }
         }
 
         /* ---------- /app ---------- */
@@ -268,8 +274,16 @@ public class ApiServlet extends HttpServlet {
         return ua == null ? "" : ua;
     }
 
-    private static void assertPassword(String plain) {
-        if (plain == null || !PWD_RE.matcher(plain).matches()) throw new ApiException(400, "密码需为 4-8 位数字");
+    /** 当前密码复杂度策略（APP_META pwd_policy，未配置时用默认规则） */
+    private PasswordPolicy.Policy currentPwdPolicy() throws SQLException {
+        return PasswordPolicy.parse(repo.getMeta("pwd_policy"));
+    }
+
+    /** 按当前策略校验强度（用于新设 / 修改 / 重置密码，不用于登录） */
+    private void assertPassword(String plain, String username) throws SQLException {
+        PasswordPolicy.Policy policy = currentPwdPolicy();
+        String err = PasswordPolicy.check(plain, policy, username);
+        if (err != null) throw new ApiException(400, err);
     }
 
     private static String assertUsername(Object raw) {
@@ -427,8 +441,38 @@ public class ApiServlet extends HttpServlet {
             out.put("user", null);
             out.put("username", null);
         }
+        out.put("pwdPolicy", currentPwdPolicy().toMap());
         out.put("version", AppConfig.version());
         out.put("build", AppConfig.build());
+        return writeJson(c, 200, out);
+    }
+
+    private int handleGetPwdPolicy(Ctx c) throws IOException, SQLException {
+        PasswordPolicy.Policy policy = currentPwdPolicy();
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("ok", Boolean.TRUE);
+        out.put("policy", policy.toMap());
+        out.put("rule", PasswordPolicy.ruleText(policy));
+        out.put("presets", PasswordPolicy.presets());
+        return writeJson(c, 200, out);
+    }
+
+    private int handleSetPwdPolicy(Ctx c) throws IOException, SQLException {
+        Map<String, Object> b = body(c);
+        Map<String, Object> raw = Json.asMap(b.get("policy"));
+        if (raw == null) raw = b;
+        Object preset = raw.get("preset");
+        if (preset == null || String.valueOf(preset).trim().isEmpty()) {
+            throw new ApiException(400, "缺少密码策略 preset");
+        }
+        PasswordPolicy.Policy policy = PasswordPolicy.clean(raw);
+        repo.setMeta("pwd_policy", Json.stringify(policy.toMap()));
+        String rule = PasswordPolicy.ruleText(policy);
+        repo.logChange(c.user.id, "settings.pwd_policy", rule, clientIp(c));
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("ok", Boolean.TRUE);
+        out.put("policy", policy.toMap());
+        out.put("rule", rule);
         return writeJson(c, 200, out);
     }
 
@@ -464,7 +508,7 @@ public class ApiServlet extends HttpServlet {
         String rawUser = strVal(b, "username");
         String username = assertUsername(rawUser.isEmpty() ? "admin" : rawUser);
         String pwd = strVal(b, "password");
-        assertPassword(pwd);
+        assertPassword(pwd, username);
         String dnRaw = strVal(b, "displayName");
         String displayName = dnRaw.isEmpty() ? "管理员" : (dnRaw.length() > 64 ? dnRaw.substring(0, 64) : dnRaw);
         long id = repo.createUser(username, displayName, "admin", pwd, null);
@@ -495,7 +539,9 @@ public class ApiServlet extends HttpServlet {
         String username = strVal(b, "username").trim();
         String pwd = strVal(b, "password");
         if (username.isEmpty()) throw new ApiException(400, "请输入用户名");
-        if (!PWD_RE.matcher(pwd).matches()) throw new ApiException(400, "请输入 4-8 位数字密码");
+        if (pwd.isEmpty()) throw new ApiException(400, "请输入密码");
+        // 登录不校验复杂度：启用更严格的规则后，历史旧密码仍可正常登录
+        if (pwd.length() > 256) throw new ApiException(400, "密码不正确");
         User user = repo.findUserByUsername(username);
         boolean pass = user != null && repo.checkPassword(user, pwd);
         if (user == null || !pass) {
@@ -558,7 +604,7 @@ public class ApiServlet extends HttpServlet {
         String oldPwd = strVal(b, "oldPassword");
         String newPwd = strVal(b, "newPassword");
         if (!repo.checkPassword(user, oldPwd)) throw new ApiException(401, "原密码不正确");
-        assertPassword(newPwd);
+        assertPassword(newPwd, user.username);
         if (oldPwd.equals(newPwd)) throw new ApiException(400, "新密码与原密码相同");
         repo.updatePassword(user.id, newPwd);
         SessionInfo session = repo.createSession(user.id, true, clientIp(c), userAgent(c));
@@ -650,7 +696,7 @@ public class ApiServlet extends HttpServlet {
         Map<String, Object> b = body(c);
         String username = assertUsername(b.get("username"));
         String pwd = strVal(b, "password");
-        assertPassword(pwd);
+        assertPassword(pwd, username);
         String role = "admin".equals(strVal(b, "role")) ? "admin" : "member";
         String dnRaw = strVal(b, "displayName");
         String displayName = dnRaw.isEmpty() ? null : (dnRaw.length() > 64 ? dnRaw.substring(0, 64) : dnRaw);
@@ -716,7 +762,7 @@ public class ApiServlet extends HttpServlet {
         if (target == null) throw new ApiException(404, "用户不存在");
         Map<String, Object> b = body(c);
         String pwd = strVal(b, "password");
-        assertPassword(pwd);
+        assertPassword(pwd, target.username);
         repo.updatePassword(id, pwd);
         repo.logChange(c.user.id, "user.password", "重置 " + target.username + " 的密码", clientIp(c));
         Map<String, Object> out = new LinkedHashMap<String, Object>();

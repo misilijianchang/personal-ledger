@@ -374,6 +374,18 @@ async function stats(userId) {
   return rows[0];
 }
 
+async function getMeta(key) {
+  const [rows] = await db.getPool().query('SELECT v FROM app_meta WHERE k = ? LIMIT 1', [String(key)]);
+  return rows.length ? rows[0].v : null;
+}
+
+async function setMeta(key, value) {
+  await db.getPool().query(
+    'INSERT INTO app_meta (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)',
+    [String(key), String(value)]
+  );
+}
+
 async function logChange(userId, action, detail, ip) {
   try {
     await db.getPool().query(
@@ -408,5 +420,7 @@ module.exports = {
   readDocs,
   readEvents,
   stats,
+  getMeta,
+  setMeta,
   logChange
 };

@@ -65,7 +65,7 @@ router.post('/', asyncRoute(async function (req, res) {
   const body = req.body || {};
   const username = assertUsername(body.username);
   const pwd = String(body.password || '');
-  assertPassword(pwd);
+  await assertPassword(pwd, username);
   const role = body.role === 'admin' ? 'admin' : 'member';
   const displayName = body.displayName ? String(body.displayName).slice(0, 64) : null;
 
@@ -148,7 +148,7 @@ router.post('/:id/password', asyncRoute(async function (req, res) {
   if (!target) throw httpError(404, '用户不存在');
 
   const pwd = String((req.body && req.body.password) || '');
-  assertPassword(pwd);
+  await assertPassword(pwd, target.username);
 
   await repo.updatePassword(id, pwd);   // 内部会清掉该用户所有会话
   await repo.logChange(req.user.id, 'user.password', '重置 ' + target.username + ' 的密码', clientIp(req));
