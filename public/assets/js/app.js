@@ -72,8 +72,12 @@
 
   /* ---------------- 状态 ---------------- */
 
-  var CASH_START = '2026-12-20';
+  var CASH_START = '2024-05-20';
   var CASH_END = '2040-12-20';
+  // 历史月份（2024-05 ~ 2026-11）：只计入工资 7706 元/月，不含其它默认收支
+  var CASH_HIST_START = '2024-05';
+  var CASH_HIST_END = '2026-11';
+  var CASH_HIST_SALARY = 7706;
 
   // 字段顺序即台账列顺序，与报表「记一笔」的分类一一对应：先收入后支出，支出统一存负值
   var CASH_COLS = [
@@ -142,6 +146,22 @@
     return out;
   }
 
+  function cashMonthLabel(mk) {
+    return String(mk).slice(0, 4) + '年' + Number(String(mk).slice(5, 7)) + '月';
+  }
+
+  function cashIsHistMonth(dk) {
+    var mk = String(dk || '').slice(0, 7);
+    return mk >= CASH_HIST_START && mk <= CASH_HIST_END;
+  }
+
+  function cashHistValues() {
+    var v = {};
+    CASH_COLS.forEach(function (col) { v[col.key] = 0; });
+    v.salary = CASH_HIST_SALARY;
+    return v;
+  }
+
   function defaultCash() {
     var vals = defaultCashValues();
     return {
@@ -150,7 +170,7 @@
       defaults: vals,
       loanSync: false,
       months: CASH_DATE_LIST.map(function (d) {
-        return { d: d, v: cashValsOf(vals) };
+        return { d: d, v: cashIsHistMonth(d) ? cashHistValues() : cashValsOf(vals) };
       })
     };
   }
@@ -344,8 +364,12 @@
     var months = CASH_DATE_LIST.map(function (dk) {
       var r = map[dk];
       var v = {};
+      // 历史月份（2024-05 ~ 2026-11）无逐月记录时只计入工资 7706，不套用当前默认收支
+      var hist = !r && cashIsHistMonth(dk);
+      var hv = hist ? cashHistValues() : null;
       CASH_COLS.forEach(function (col) {
-        var raw = r ? numOr(r[col.key], defs[col.key]) : defs[col.key];
+        var fallback = hist ? hv[col.key] : defs[col.key];
+        var raw = r ? numOr(r[col.key], fallback) : fallback;
         v[col.key] = col.flow === 'out' ? -Math.abs(raw) : round2(raw);
       });
       return { d: dk, v: v };
@@ -2288,8 +2312,11 @@
     });
     var d = state.cash.defaults;
     var contrib = repCashContribMap();
+    var applied = 0;
     state.cash.months.forEach(function (m) {
       var mk = m.d.slice(0, 7);
+      if (cashIsHistMonth(m.d)) return; // 历史月份保持「工资 7706」，不套用当前默认收支
+      applied++;
       CASH_COLS.forEach(function (col) {
         m.v[col.key] = round2((Number(d[col.key]) || 0) + (contrib[mk + '|' + col.key] || 0));
       });
@@ -2297,16 +2324,25 @@
     persist();
     renderCash();
     closeFill();
-    toast('已应用到全部 ' + state.cash.months.length + ' 个月' + (missing ? '，空值按 0 处理' : ''));
+    toast('已应用到 ' + applied + ' 个月（' + cashMonthLabel(CASH_HIST_START) + ' 至 ' + cashMonthLabel(CASH_HIST_END) +
+      ' 历史工资 ' + CASH_HIST_SALARY + ' 保持不变）' + (missing ? '，空值按 0 处理' : ''));
   }
 
   function resetCashDefaults() {
-    if (!window.confirm('将把全部 ' + state.cash.months.length + ' 个月恢复为默认金额，逐月修改过的记录会被覆盖。继续？')) return;
+    var future = state.cash.months.filter(function (m) { return !cashIsHistMonth(m.d); }).length;
+    if (!window.confirm('将把 2026-12 起的 ' + future + ' 个月恢复为默认金额，逐月修改过的记录会被覆盖（' + cashMonthLabel(CASH_HIST_START) + ' 至 ' + cashMonthLabel(CASH_HIST_END) + ' 历史工资 ' + CASH_HIST_SALARY + ' 保留）。继续？')) return;
     var vals = defaultCashValues();
     var contrib = repCashContribMap();
     state.cash.defaults = vals;
     state.cash.months.forEach(function (m) {
       var mk = m.d.slice(0, 7);
+      if (cashIsHistMonth(m.d)) {
+        var hv = cashHistValues();
+        CASH_COLS.forEach(function (col) {
+          m.v[col.key] = round2((Number(hv[col.key]) || 0) + (contrib[mk + '|' + col.key] || 0));
+        });
+        return;
+      }
       CASH_COLS.forEach(function (col) {
         m.v[col.key] = round2((Number(vals[col.key]) || 0) + (contrib[mk + '|' + col.key] || 0));
       });
@@ -4945,7 +4981,7 @@
     var col = cashCol(key);
     var target = col ? col.name : (repFormType === 'in' ? '其他收入' : '其他支出');
     if (!repCashMonthOf(date)) {
-      el.textContent = '该月份不在现金流台账区间（2026-12 至 2040-12），仅记入报表，不写入现金流';
+      el.textContent = '该月份不在现金流台账区间（' + CASH_START.slice(0, 7) + ' 至 ' + CASH_END.slice(0, 7) + '），仅记入报表，不写入现金流';
       el.className = 'rep-cash-hint warn';
       return;
     }
