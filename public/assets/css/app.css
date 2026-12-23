@@ -3360,3 +3360,18 @@
 @media (min-width:400px) and (max-width:480px) and (orientation:portrait){
   .rep-cash-hint{font-size:12px;padding:9px 11px}
 }
+
+/* ================= v18：报表本月收入隐藏（未解锁时） ================= */
+.rep-kpi b.masked{letter-spacing:.02em;color:#b1a296!important}
+@media (max-width:1080px){
+  .rep-kpi b.masked{font-size:16px}
+}
+@media (min-width:400px) and (max-width:480px) and (orientation:portrait){
+  .rep-kpi b.masked{font-size:15px}
+}
+@media (max-width:399px){
+  .rep-kpi b.masked{font-size:13.5px}
+}
+@media (max-width:359px){
+  .rep-kpi b.masked{font-size:16px}
+}

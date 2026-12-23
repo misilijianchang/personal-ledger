@@ -4615,13 +4615,15 @@
     return { list: list, inc: round2(inc), out: round2(out), net: round2(inc - out), incN: incN, outN: outN, count: list.length };
   }
 
-  function repYearData(year) {
+  // hideSecret=true 时排除工资 / 年终奖（未解锁状态下不参与趋势图，避免泄露金额）
+  function repYearData(year, hideSecret) {
     var months = [];
     var i;
     for (i = 1; i <= 12; i++) months.push({ mk: year + '-' + pad2(i), inc: 0, out: 0 });
     var ys = String(year);
     repAllEntries().forEach(function (e) {
       if (e.date.slice(0, 4) !== ys) return;
+      if (hideSecret && repIsSecretCat(e.category)) return;
       var idx = Number(e.date.slice(5, 7)) - 1;
       if (idx < 0 || idx > 11) return;
       if (e.type === 'in') months[idx].inc += e.amount;
@@ -4796,6 +4798,7 @@
     if (!el) return;
     el.textContent = text;
     el.classList.toggle('long', text.length >= 11);
+    el.classList.toggle('masked', text === REP_MASK);
   }
 
   function renderReport() {
@@ -4813,12 +4816,16 @@
     $('repMonthSub').textContent = data.count
       ? ('共 ' + data.count + ' 笔 · 收入 ' + data.incN + ' 笔 · 支出 ' + data.outN + ' 笔')
       : '本月还没有记录';
-    setRepKpi('repIn', money(data.inc, 2));
+    // 未解锁且本月含工资 / 年终奖：本月收入与本月结余（收入 − 支出）均以圆点隐藏
+    var hideMonth = locked && data.list.some(function (e) { return repIsSecretCat(e.category); });
+    setRepKpi('repIn', hideMonth ? REP_MASK : money(data.inc, 2));
     setRepKpi('repOut', money(data.out, 2));
-    setRepKpi('repNet', (data.net > 0 ? '+' : '') + money(data.net, 2));
-    $('repInSub').textContent = data.incN + ' 笔收入';
+    setRepKpi('repNet', hideMonth ? REP_MASK : ((data.net > 0 ? '+' : '') + money(data.net, 2)));
+    $('repInSub').textContent = data.incN + ' 笔收入' + (hideMonth ? ' · 已隐藏' : '');
     $('repOutSub').textContent = data.outN + ' 笔支出';
-    $('repNetCard').classList.toggle('neg', data.net < 0);
+    var netSub = $('repNetCard').querySelector('i');
+    if (netSub) netSub.textContent = hideMonth ? '含隐藏项，解锁可见' : '收入 − 支出';
+    $('repNetCard').classList.toggle('neg', !hideMonth && data.net < 0);
 
     // 现金流同步条与金额锁
     var syncOn = repCashSyncOn();
@@ -4839,10 +4846,15 @@
       if (e.type === 'in') yInc += e.amount; else yOut += e.amount;
     });
     yInc = round2(yInc); yOut = round2(yOut);
-    $('repYearSum').textContent = year + ' 年累计：收入 ' + money(yInc, 2) + ' 元 · 支出 ' + money(yOut, 2) +
-      ' 元 · 结余 ' + money(yInc - yOut, 2) + ' 元（共 ' + yCount + ' 笔）';
+    var hideYear = locked && all.some(function (e) { return e.date.slice(0, 4) === ys && repIsSecretCat(e.category); });
+    $('repYearSum').textContent = hideYear
+      ? (year + ' 年累计：收入 ' + REP_MASK + ' 元 · 支出 ' + money(yOut, 2) + ' 元 · 结余 ' + REP_MASK +
+        ' 元（共 ' + yCount + ' 笔 · 工资/年终奖已隐藏）')
+      : (year + ' 年累计：收入 ' + money(yInc, 2) + ' 元 · 支出 ' + money(yOut, 2) +
+        ' 元 · 结余 ' + money(yInc - yOut, 2) + ' 元（共 ' + yCount + ' 笔）');
 
-    var months = repYearData(year);
+    // 未解锁时趋势图 / 结余走势不计入工资、年终奖，避免通过柱高与提示泄露金额
+    var months = repYearData(year, locked);
     $('repTrendTitle').textContent = year + ' 年按月趋势';
     $('repChart').innerHTML = repTrendSvg(year, months, mk, mobile);
     $('repMonths').innerHTML = months.map(function (m) {
@@ -4857,7 +4869,7 @@
     months.forEach(function (m) { if (round2(m.inc - m.out) < 0) negM++; });
     $('repNetNote').textContent = '圆点为每月结余（收入 − 支出）：正值为红、负值为绿' +
       (negM ? '；' + year + ' 年有 ' + negM + ' 个月为负结余' : '；' + year + ' 年每月结余均为正或零') +
-      (locked ? '。工资 / 年终奖金额已隐藏，走势仍按含隐藏项的合计计算。' : '。');
+      (hideYear ? '。工资 / 年终奖金额已隐藏，未计入上方趋势图与结余走势，解锁后显示。' : '。');
 
     // 分类占比环形图
     var pie = repPieData(data.list, repPieType);
