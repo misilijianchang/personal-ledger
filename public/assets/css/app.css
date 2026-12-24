@@ -3375,3 +3375,78 @@
 @media (max-width:359px){
   .rep-kpi b.masked{font-size:16px}
 }
+
+/* ================= v20：布局深度精修（汇总条卡片化 / 明细折叠 / 暖色统一） ================= */
+/* 试算页 · 结果汇总条：4 个指标卡 + 提前还款节省（桌面 5 列，窄屏 2 列） */
+.res-sum{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.5fr);
+  gap:0;align-items:stretch;padding:0;overflow:hidden;border-radius:15px;
+  background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-1);
+}
+.res-sum > span{
+  display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;
+  padding:12px 14px;border-right:1px solid #f5ebe4;font-size:11.5px;color:var(--muted);line-height:1.45;
+}
+.res-sum > span:first-child{background:linear-gradient(155deg,#fff8f3,#fffdfb)}
+.res-sum > span:last-child{border-right:0;background:linear-gradient(125deg,#fffaf5,#fdf4ed)}
+.res-sum > span.sep{display:none}
+.res-sum b{margin-left:0;font-size:17px;font-weight:700;line-height:1.25;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.res-sum .save{color:var(--gold)}
+.res-sum .save-sub{margin-left:0;font-size:11px;color:#a19080;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 报表 · 收支明细超过 10 笔时折叠（DOM 全量保留，仅视觉收起） */
+.rep-list.is-collapsed .rep-item:nth-child(n+11){display:none}
+.rep-list-more{
+  margin-top:8px;width:100%;padding:9px 10px;border:1px dashed #ecd6c8;border-radius:11px;
+  background:#fdf8f4;color:#b1553d;font-family:inherit;font-size:12px;font-weight:600;letter-spacing:.01em;
+  cursor:pointer;transition:background .15s,border-color .15s,color .15s;
+}
+.rep-list-more:hover{background:#fcf1e9;border-color:#e7bea9;color:var(--brand)}
+
+/* 全局 · 统一暖色调（清理历史蓝色残留） */
+.btn:hover{border-color:#e8cdbc;background:#fffaf6;color:var(--brand)}
+.btn.ghost:hover{background:#fff8f3}
+.hint{color:#a19080}
+.rate-ref{color:var(--ink-2)}
+.rate-ref .src{color:#a19080}
+.seg button{color:var(--ink-2)}
+.field input:focus,.field select:focus{box-shadow:var(--ring)}
+.fg input:focus{box-shadow:var(--ring)}
+.cel-in:focus{box-shadow:var(--ring)}
+html{scrollbar-color:#e0cdbf #f8f2ec;scrollbar-width:thin}
+
+@media (max-width:1180px){
+  .res-sum{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .res-sum > span{padding:11px 13px;border-bottom:1px solid #f5ebe4}
+  .res-sum > span:nth-child(2n){border-right:0}
+  .res-sum > span:nth-child(4){border-bottom:0}
+  .res-sum > span:last-child{grid-column:1 / -1;border-bottom:0;border-top:1px solid #f5ebe4}
+  .res-sum b{font-size:15.5px}
+}
+@media (max-width:1080px){
+  .res-sum > span{padding:10px 12px;font-size:11px}
+  .res-sum .save-sub{font-size:10.5px}
+  .rep-list-more{padding:10px;font-size:12.5px;min-height:42px}
+}
+@media (min-width:1081px){
+  .page-head h2{font-size:18px}
+  .page-head p{font-size:12.5px}
+  .rep-kpi{padding:14px 16px}
+  .rep-kpi b{font-size:26px}
+  .rep-kpi b.long{font-size:21px}
+  .rep-kpi b.masked{font-size:22px}
+  .rep-kpi span{font-size:12px}
+  .rep-kpi i{font-size:11px}
+  .rep-month-txt b{font-size:21px}
+}
+@media (min-width:1081px){
+  .page-head h2{font-size:18px}
+  .page-head p{font-size:12.5px}
+  .rep-kpi{padding:14px 16px}
+  .rep-kpi b{font-size:26px}
+  .rep-kpi b.long{font-size:21px}
+  .rep-kpi b.masked{font-size:22px}
+  .rep-kpi span{font-size:12px}
+  .rep-kpi i{font-size:11px}
+  .rep-month-txt b{font-size:21px}
+}

@@ -4114,6 +4114,8 @@
   var repFormType = 'out';
   var repPendingImport = null;
   var repPieType = 'out';
+  var repListExpanded = false;
+  var repListShownMk = '';
   var calCursor = (function () { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
   var calSelected = todayISO();
 
@@ -4425,6 +4427,7 @@
   var REP_CUSTOM = '__custom__';
   var REP_MAX_IMPORT = 3000;
   var REP_MAX_ROWS = 8000;
+  var REP_LIST_LIMIT = 10;
 
   function validISODate(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
@@ -4642,7 +4645,7 @@
     months.forEach(function (m) { maxV = Math.max(maxV, m.inc, m.out); });
     var top = niceMax(maxV || 100);
     var slot = (W - L - R) / 12;
-    var bw = compact ? Math.max(5, Math.min(10, slot * 0.26)) : Math.max(6, Math.min(14, slot * 0.25));
+    var bw = compact ? Math.max(5, Math.min(10, slot * 0.26)) : Math.max(7, Math.min(18, slot * 0.3));
     var grid = '', bars = '', labels = '', hit = '';
     var i;
     for (i = 0; i <= 4; i++) {
@@ -4811,6 +4814,7 @@
     var data = repMonthData(mk);
     var mobile = isMobileUI();
     var locked = !cashUnlocked;
+    if (mk !== repListShownMk) { repListShownMk = mk; repListExpanded = false; }
 
     $('repMonthLabel').textContent = year + '年' + month + '月';
     $('repMonthSub').textContent = data.count
@@ -4824,7 +4828,7 @@
     $('repInSub').textContent = data.incN + ' 笔收入' + (hideMonth ? ' · 已隐藏' : '');
     $('repOutSub').textContent = data.outN + ' 笔支出';
     var netSub = $('repNetCard').querySelector('i');
-    if (netSub) netSub.textContent = hideMonth ? '含隐藏项，解锁可见' : '收入 − 支出';
+    if (netSub) netSub.textContent = hideMonth ? '含隐藏项' : '收入 − 支出';
     $('repNetCard').classList.toggle('neg', !hideMonth && data.net < 0);
 
     // 现金流同步条与金额锁
@@ -4903,6 +4907,7 @@
       $('repCats').innerHTML = '<p class="rep-empty">本月还没有分类数据，记一笔后自动汇总</p>';
       $('repCatHint').textContent = '—';
       $('repListHint').textContent = '0 笔';
+      $('repList').className = 'rep-list';
       $('repList').innerHTML = '<div class="rep-empty-wrap"><p class="rep-empty">' + year + '年' + month + '月还没有收支记录</p>' +
         '<button class="btn primary small" type="button" id="repEmptyAdd">记一笔</button></div>';
       return;
@@ -4917,6 +4922,9 @@
     $('repCatHint').textContent = '按金额排序 · 单位元';
     $('repListHint').textContent = data.count + ' 笔';
 
+    // 明细默认只显示前 10 笔，其余由 CSS 收起，避免长列表把左列拉出大片空白
+    var collapsed = !repListExpanded && data.list.length > REP_LIST_LIMIT;
+    $('repList').className = 'rep-list' + (collapsed ? ' is-collapsed' : '');
     $('repList').innerHTML = data.list.map(function (e) {
       var dt = parseDate(e.date);
       var masked = repMasked(e);
@@ -4931,7 +4939,10 @@
         '<div class="rep-right"><b class="rep-amt ' + e.type + (masked ? ' masked' : '') + '">' + (masked ? REP_MASK : ((e.type === 'in' ? '+' : '-') + money(e.amount, 2))) + '</b>' +
         acts + '</div>' +
         '</div>';
-    }).join('');
+    }).join('') + (data.list.length > REP_LIST_LIMIT
+      ? '<button type="button" class="rep-list-more" id="repListMore" data-rep-more aria-expanded="' + (collapsed ? 'false' : 'true') + '">' +
+        (collapsed ? '展开全部 ' + data.list.length + ' 笔' : '收起明细，只看前 ' + REP_LIST_LIMIT + ' 笔') + '</button>'
+      : '');
   }
 
   function fillRepCatOptions(type, currentCat) {
@@ -6233,6 +6244,8 @@
 
       var repDel = t.closest('[data-rep-del]');
       if (repDel) { deleteRepEntry(repDel.getAttribute('data-rep-del')); return; }
+
+      if (t.closest('[data-rep-more]')) { repListExpanded = !repListExpanded; renderReport(); return; }
 
       if (t.closest('#repEmptyAdd')) { openRepModal(); return; }
 
