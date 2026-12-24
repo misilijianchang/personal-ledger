@@ -3432,10 +3432,10 @@
 
   /* ---------------- 交互 ---------------- */
 
-  function toast(msg, isErr) {
+  function toast(msg, isErr, cls) {
     var el = $('toast');
     el.textContent = msg;
-    el.className = 'show' + (isErr ? ' err' : '');
+    el.className = 'show' + (isErr ? ' err' : '') + (cls ? ' ' + cls : '');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.className = ''; }, 2600);
   }
@@ -4116,6 +4116,7 @@
   var repPieType = 'out';
   var repListExpanded = false;
   var repListShownMk = '';
+  var repRevealTimer = null;
   var calCursor = (function () { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
   var calSelected = todayISO();
 
@@ -4940,9 +4941,46 @@
         acts + '</div>' +
         '</div>';
     }).join('') + (data.list.length > REP_LIST_LIMIT
-      ? '<button type="button" class="rep-list-more" id="repListMore" data-rep-more aria-expanded="' + (collapsed ? 'false' : 'true') + '">' +
-        (collapsed ? '展开全部 ' + data.list.length + ' 笔' : '收起明细，只看前 ' + REP_LIST_LIMIT + ' 笔') + '</button>'
+      ? '<button type="button" class="rep-list-more" id="repListMore" data-rep-more aria-controls="repList" aria-expanded="' + (collapsed ? 'false' : 'true') + '">' +
+        '<span class="rep-more-txt">' + (collapsed ? '展开全部 ' + data.list.length + ' 笔' : '收起明细，只看前 ' + REP_LIST_LIMIT + ' 笔') + '</span></button>'
       : '');
+  }
+
+  // 明细折叠/展开：局部切换（不重绘整页），配条目入场、按钮箭头/按压、toast 与轻震动反馈
+  function toggleRepListMore() {
+    var list = $('repList');
+    var btn = $('repListMore');
+    if (!list || !btn) return;
+    var total = list.querySelectorAll('.rep-item').length;
+    var expand = !repListExpanded;
+    repListExpanded = expand;
+    var txt = btn.querySelector('.rep-more-txt');
+    if (expand) {
+      list.classList.remove('is-collapsed');
+      // 重新触发第 11 笔起的入场动画
+      list.classList.remove('is-revealing');
+      void list.offsetWidth;
+      list.classList.add('is-revealing');
+      clearTimeout(repRevealTimer);
+      repRevealTimer = setTimeout(function () { list.classList.remove('is-revealing'); }, 620);
+      if (txt) txt.textContent = '收起明细，只看前 ' + REP_LIST_LIMIT + ' 笔';
+      btn.setAttribute('aria-expanded', 'true');
+      toast('已展开全部 ' + total + ' 笔明细');
+    } else {
+      list.classList.remove('is-revealing');
+      list.classList.add('is-collapsed');
+      if (txt) txt.textContent = '展开全部 ' + total + ' 笔';
+      btn.setAttribute('aria-expanded', 'false');
+      // 收起后列表变短，把按钮带回视口中央（手机避开底栏与 toast），避免页面停在半空看不到变化
+      var narrow = window.matchMedia && window.matchMedia('(max-width:1080px)').matches;
+      try { btn.scrollIntoView({ behavior: 'smooth', block: narrow ? 'center' : 'nearest' }); }
+      catch (e) { try { btn.scrollIntoView(false); } catch (e2) {} }
+      btn.classList.remove('is-flash');
+      void btn.offsetWidth;
+      btn.classList.add('is-flash');
+      toast('已收起，仅显示前 ' + REP_LIST_LIMIT + ' 笔', false, 'rep-toast');
+    }
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
   }
 
   function fillRepCatOptions(type, currentCat) {
@@ -6166,6 +6204,17 @@
 
   function bindV6() {
     renderCashColsUI();
+
+    // 明细折叠按钮：按下态反馈（移动端 :active 在部分浏览器不稳定，用 pointer 事件补足）
+    document.addEventListener('pointerdown', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('.rep-list-more') : null;
+      if (!b) return;
+      b.classList.add('is-pressed');
+      var off = function () { b.classList.remove('is-pressed'); };
+      b.addEventListener('pointerup', off, { once: true });
+      b.addEventListener('pointercancel', off, { once: true });
+      b.addEventListener('pointerleave', off, { once: true });
+    }, { passive: true });
     document.querySelectorAll('.sub-tab,.doc-tab,.set-tab').forEach(function (b) {
       b.addEventListener('click', function () {
         var p = b.getAttribute('data-page');
@@ -6245,7 +6294,7 @@
       var repDel = t.closest('[data-rep-del]');
       if (repDel) { deleteRepEntry(repDel.getAttribute('data-rep-del')); return; }
 
-      if (t.closest('[data-rep-more]')) { repListExpanded = !repListExpanded; renderReport(); return; }
+      if (t.closest('[data-rep-more]')) { toggleRepListMore(); return; }
 
       if (t.closest('#repEmptyAdd')) { openRepModal(); return; }
 
