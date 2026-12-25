@@ -1700,6 +1700,11 @@
   }
 
   /* ---- 启动：询问登录状态 → 拉取台账 ---- */
+  /* 启动遮罩：真实台账渲染完成后才收掉，页面不出现默认数据 → 真实数据的跳变 */
+  function finishBoot() {
+    document.body.classList.remove('booting');
+  }
+
   function bootSession() {
     return api('/auth/status').then(function (d) {
       auth.hasUser = !!d.hasUser;
@@ -1710,8 +1715,11 @@
       auth.pwdPolicy = normPwdPolicy(d.pwdPolicy);
       if (!d.hasUser) { showLogin('setup'); return false; }
       if (!d.authed) { showLogin('login'); return false; }
-      hideLogin();
-      return loadRemoteState();
+      // 先拿到台账再收掉启动遮罩与登录页，避免先闪一帧默认数据再跳成真实数据
+      return loadRemoteState().then(function () {
+        hideLogin();
+        return true;
+      });
     }).catch(function (err) {
       showDbDown(err);
       showLogin('login', { keep: true });
@@ -6528,10 +6536,11 @@
     initV6();
     switchPage('home');
 
-    // 先按默认骨架渲染，再向服务端要登录状态与台账数据
+    // 先按默认骨架渲染（被启动遮罩盖住），再向服务端要登录状态与台账数据
     setSync('idle');
     bootSession().then(function (ok) {
       if (!ok) setSync('locked');
+      finishBoot();
     });
 
     // 窗口跨过手机断点时：桌面端不显示手机端「我的」总览页

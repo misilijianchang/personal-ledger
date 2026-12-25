@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.5.1.9"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.9">
+<script src="/assets/js/boot.js?v=1.5.1.10"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.10">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -17,14 +17,19 @@
 <meta name="apple-mobile-web-app-title" content="资金台账">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
-<body>
+<body class="booting">
+
+<div class="boot-mask" id="bootMask" role="status" aria-live="polite">
+  <div class="boot-mark">资</div>
+  <div class="boot-txt">正在加载台账<span class="boot-dots"><i></i><i></i><i></i></span></div>
+</div>
 
 <div id="dbBanner" hidden>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v6"/><path d="M12 16.6v.1"/></svg>
   <div><b>数据库连接异常：</b><span id="dbBannerText">—</span></div>
 </div>
 
-<div class="login-screen" id="loginPage">
+<div class="login-screen" id="loginPage" hidden>
   <div class="login-bg"><i></i><i></i><i></i></div>
   <div class="login-hero" aria-hidden="true">
     <div class="lh-top">
@@ -1227,6 +1232,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.5.1.9"></script>
+<script src="/assets/js/app.js?v=1.5.1.10"></script>
 </body>
 </html>

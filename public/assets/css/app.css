@@ -3501,3 +3501,25 @@ html{scrollbar-color:#e0cdbf #f8f2ec;scrollbar-width:thin}
 @media (max-width:1080px){
   #toast.rep-toast{bottom:calc(150px + var(--sab))}
 }
+
+/* ================= v22：启动加载遮罩（真实台账就绪前不露出默认数据） ================= */
+.boot-mask{
+  position:fixed;inset:0;z-index:350;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px;
+  background:radial-gradient(900px 520px at 18% -6%, var(--soft) 0%, var(--bg) 58%);
+  color:var(--muted);transition:opacity .28s ease,visibility .28s ease;
+}
+body:not(.booting) .boot-mask{opacity:0;visibility:hidden;pointer-events:none}
+body.booting{overflow:hidden}
+.boot-mark{
+  width:54px;height:54px;border-radius:16px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(140deg,var(--brand-2),var(--brand));color:#fff;font-size:23px;font-weight:700;
+  box-shadow:0 14px 28px -14px rgba(195,65,42,.65);animation:bootBreath 1.6s ease-in-out infinite;
+}
+.boot-txt{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
+.boot-dots{display:inline-flex;gap:3px}
+.boot-dots i{width:4px;height:4px;border-radius:50%;background:var(--brand-2);animation:bootDot 1.1s ease-in-out infinite}
+.boot-dots i:nth-child(2){animation-delay:.15s}
+.boot-dots i:nth-child(3){animation-delay:.3s}
+@keyframes bootBreath{0%,100%{transform:scale(1)}50%{transform:scale(.93)}}
+@keyframes bootDot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.boot-mark,.boot-dots i{animation:none}}
