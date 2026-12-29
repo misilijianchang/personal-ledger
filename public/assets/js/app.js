@@ -79,35 +79,34 @@
   var CASH_HIST_END = '2026-11';
   var CASH_HIST_SALARY = 7706;
 
-  // 字段顺序即台账列顺序，与报表「记一笔」的分类一一对应：先收入后支出，支出统一存负值
+  // 字段顺序即台账分组顺序，与报表「记一笔」的分类一一对应：先收入后支出，支出统一存负值
   var CASH_COLS = [
     { key: 'salary', name: '工资', flow: 'in', secret: true },
     { key: 'bonusExtra', name: '奖金', flow: 'in' },
     { key: 'bonus', name: '年终奖', flow: 'in', secret: true },
-    { key: 'business', name: '经营收入', flow: 'in' },
     { key: 'invest', name: '投资理财', flow: 'in' },
-    { key: 'rent', name: '房租收入', flow: 'in' },
-    { key: 'parttime', name: '兼职', flow: 'in' },
     { key: 'reimburse', name: '报销', flow: 'in' },
     { key: 'subsidy', name: '补贴', flow: 'in' },
-    { key: 'gift', name: '红包礼金', flow: 'in' },
     { key: 'otherIn', name: '其他收入', flow: 'in' },
     { key: 'dining', name: '餐饮', flow: 'out' },
     { key: 'transport', name: '交通', flow: 'out' },
     { key: 'shopping', name: '购物', flow: 'out' },
-    { key: 'housing', name: '居住', flow: 'out' },
     { key: 'mortgage', name: '房贷', flow: 'out', link: 'loan' },
     { key: 'utility', name: '水电燃气', flow: 'out' },
     { key: 'telecom', name: '通讯', flow: 'out' },
     { key: 'medical', name: '医疗健康', flow: 'out' },
     { key: 'child', name: '子女教育', flow: 'out' },
-    { key: 'entertain', name: '娱乐', flow: 'out' },
-    { key: 'socialGift', name: '人情往来', flow: 'out' },
     { key: 'carIns', name: '保险', flow: 'out' },
     { key: 'daily', name: '日常开支', flow: 'out' },
     { key: 'social', name: '社保', flow: 'out' },
     { key: 'otherOut', name: '其他支出', flow: 'out' }
   ];
+
+  // 已从台账与报表中去除的旧字段：读取旧数据时并入「其他收入 / 其他支出」，总额不变、不再单独展示
+  var CASH_LEGACY_MAP = {
+    business: 'otherIn', rent: 'otherIn', parttime: 'otherIn', gift: 'otherIn',
+    housing: 'otherOut', entertain: 'otherOut', socialGift: 'otherOut'
+  };
 
   function cashDates() {
     var out = [];
@@ -129,12 +128,11 @@
 
   function defaultCashValues() {
     return {
-      salary: 15000, bonus: 4000, subsidy: 600, rent: 0, invest: 0, otherIn: 0,
+      salary: 15000, bonus: 4000, subsidy: 600, invest: 0, otherIn: 0,
       mortgage: -6618, daily: -4500, social: -1800, carIns: -400,
       child: -2500, transport: -800, medical: -400, otherOut: -300,
-      // 扩展字段（与报表记账分类互通）：旧数据迁移时默认 0
-      bonusExtra: 0, business: 0, parttime: 0, reimburse: 0, gift: 0,
-      dining: 0, shopping: 0, housing: 0, utility: 0, telecom: 0, entertain: 0, socialGift: 0
+      // 其余与报表记账分类互通的字段：默认 0
+      bonusExtra: 0, reimburse: 0, dining: 0, shopping: 0, utility: 0, telecom: 0
     };
   }
 
@@ -337,6 +335,13 @@
         var raw = numOr(c.defaults[col.key], defs[col.key]);
         defs[col.key] = col.flow === 'out' ? -Math.abs(raw) : round2(raw);
       });
+      Object.keys(CASH_LEGACY_MAP).forEach(function (lk) {
+        if (!Object.prototype.hasOwnProperty.call(c.defaults, lk)) return;
+        var raw = Number(c.defaults[lk]) || 0;
+        if (!raw) return;
+        var tk = CASH_LEGACY_MAP[lk];
+        defs[tk] = round2((Number(defs[tk]) || 0) + (tk === 'otherOut' ? -Math.abs(raw) : raw));
+      });
     }
 
     var src = Array.isArray(c.months) ? c.months : [];
@@ -372,6 +377,15 @@
         var raw = r ? numOr(r[col.key], fallback) : fallback;
         v[col.key] = col.flow === 'out' ? -Math.abs(raw) : round2(raw);
       });
+      if (r) {
+        Object.keys(CASH_LEGACY_MAP).forEach(function (lk) {
+          if (!Object.prototype.hasOwnProperty.call(r, lk)) return;
+          var raw = Number(r[lk]) || 0;
+          if (!raw) return;
+          var tk = CASH_LEGACY_MAP[lk];
+          v[tk] = round2((Number(v[tk]) || 0) + (tk === 'otherOut' ? -Math.abs(raw) : raw));
+        });
+      }
       return { d: dk, v: v };
     });
 
@@ -1518,7 +1532,8 @@
   var pwdCallback = null;
   var loginMode = 'login';
 
-  var cashFilledOnce = false;
+  var cashYear = '';
+  var cashOpenMap = {};
 
   function cashCol(key) {
     for (var i = 0; i < CASH_COLS.length; i++) {
@@ -2048,11 +2063,15 @@
         var mk = m.d.slice(0, 7);
         v.mortgage = round2(-(plan[mk] || 0) + (contrib[mk + '|mortgage'] || 0));
       }
-      var sum = 0;
-      CASH_COLS.forEach(function (col) { sum += v[col.key]; });
+      var sum = 0, inc = 0, exp = 0;
+      CASH_COLS.forEach(function (col) {
+        sum += v[col.key];
+        if (col.flow === 'in') inc += v[col.key];
+        else exp += -v[col.key];
+      });
       var net = round2(sum);
       bal = round2(bal + net);
-      return { idx: i, d: m.d, v: v, base: m.v, net: net, bal: bal };
+      return { idx: i, d: m.d, v: v, base: m.v, net: net, bal: bal, inc: round2(inc), exp: round2(exp) };
     });
   }
 
@@ -2073,16 +2092,60 @@
     return last;
   }
 
-  // 现金流表头与批量填写表单按 CASH_COLS 动态生成，保证与报表记账分类一致
-  function renderCashColsUI() {
-    var head = $('cashLedgerHead');
-    if (head) {
-      var ths = CASH_COLS.map(function (col) {
-        return '<th class="' + (col.flow === 'in' ? 'g-in' : 'g-out') + '">' + esc(col.name) + '</th>';
-      }).join('');
-      head.innerHTML = '<tr><th class="c-date">期次 / 日期</th>' + ths +
-        '<th class="g-sum">月净现金流</th><th class="g-sum">本月现金流余额</th></tr>';
+  // 未解锁时，含敏感字段的月份把收入 / 净额合计遮住，避免用总额间接反推工资
+  function cashMonthHasSecret(v) {
+    for (var i = 0; i < CASH_COLS.length; i++) {
+      var col = CASH_COLS[i];
+      if (col.secret && Math.abs(Number(v[col.key]) || 0) > 0) return true;
     }
+    return false;
+  }
+
+  function cashYears() {
+    var seen = {}, out = [];
+    CASH_DATE_LIST.forEach(function (dk) {
+      var y = dk.slice(0, 4);
+      if (!seen[y]) { seen[y] = 1; out.push(y); }
+    });
+    return out;
+  }
+
+  function cashVisibleRows(rows) {
+    if (!cashYear) return rows;
+    return rows.filter(function (r) { return r.d.slice(0, 4) === cashYear; });
+  }
+
+  // 默认展开：该年份里离「当前期」最近的那一期（过去年份取 12 月，未来年份取 1 月）
+  function cashDefaultOpenIdx(rows) {
+    if (!rows.length) return -1;
+    var cur = currentCashIndex(rows);
+    if (!cashYear) return cur;
+    var first = -1, last = -1;
+    rows.forEach(function (r) {
+      if (r.d.slice(0, 4) !== cashYear) return;
+      if (first < 0) first = r.idx;
+      last = r.idx;
+    });
+    if (first < 0) return -1;
+    if (cur < first) return first;
+    if (cur > last) return last;
+    return cur;
+  }
+
+  function ensureCashYear(rows) {
+    var years = cashYears();
+    if (!cashYear || years.indexOf(cashYear) < 0) {
+      var def = rows.length ? rows[currentCashIndex(rows)].d.slice(0, 4) : String(new Date().getFullYear());
+      cashYear = years.indexOf(def) >= 0 ? def : years[years.length - 1];
+      cashOpenMap = {};
+      var idx = cashDefaultOpenIdx(rows);
+      if (idx >= 0) cashOpenMap[idx] = true;
+    }
+    return cashYear;
+  }
+
+  // 批量填写表单按 CASH_COLS 动态生成，保证与报表记账分类一致
+  function renderCashColsUI() {
     var boxIn = $('cashFillIn');
     var boxOut = $('cashFillOut');
     if (boxIn) {
@@ -2102,52 +2165,176 @@
     }
   }
 
-  function renderCashLedger() {
-    var rows = cashRows();
-    var cur = currentCashIndex(rows);
-    var sync = !!state.cash.loanSync;
-    var html = rows.map(function (r) {
-      var tds = CASH_COLS.map(function (col) {
-        var v = Number(r.v[col.key]) || 0;
-        var masked = col.secret && !cashUnlocked;
-        var linked = col.link === 'loan' && sync;
-        var val = masked ? '●●●●●●' : (v === 0 ? '' : String(v));
-        return '<td><input class="cel-in' + (linked ? ' lnk' : '') + '" type="text" inputmode="decimal" autocomplete="off"' +
-          ' data-i="' + r.idx + '" data-f="' + col.key + '" value="' + val + '"' +
-          (masked || linked ? ' readonly' : '') +
-          (linked ? ' title="由「我的贷款」还款计划自动同步，取消勾选后可手动填写"' : '') +
-          ' placeholder="0" aria-label="' + col.name + '"></td>';
-      }).join('');
-      return '<tr data-i="' + r.idx + '"' + (r.idx === cur ? ' class="cur"' : '') + '>' +
-        '<td class="c-date"><b>第 ' + (r.idx + 1) + ' 期</b><span>' + r.d + '</span></td>' +
-        tds +
-        '<td class="c-net" data-cell="net">' + signed(r.net) + '</td>' +
-        '<td class="c-bal" data-cell="bal">' + signed(r.bal) + '</td>' +
-        '</tr>';
+  function cashFieldsHtml(r, flow, sync) {
+    return CASH_COLS.filter(function (c) { return c.flow === flow; }).map(function (col) {
+      var v = Number(r.v[col.key]) || 0;
+      var masked = col.secret && !cashUnlocked;
+      var linked = col.link === 'loan' && sync;
+      var val = masked ? '●●●●●●' : (v === 0 ? '' : String(v));
+      return '<label class="cm-f"><span>' + esc(col.name) + '</span>' +
+        '<input class="cel-in' + (linked ? ' lnk' : '') + '" type="text" inputmode="decimal" autocomplete="off"' +
+        ' data-i="' + r.idx + '" data-f="' + col.key + '" value="' + val + '"' +
+        (masked || linked ? ' readonly' : '') +
+        (linked ? ' title="由「我的贷款」还款计划自动同步，取消勾选后可手动填写"' : '') +
+        ' placeholder="0" aria-label="' + esc(col.name) + '"></label>';
     }).join('');
-
-    var wrap = $('cashLedgerWrap');
-    var st = wrap ? wrap.scrollTop : 0;
-    $('cashLedgerBody').innerHTML = html;
-    if (wrap) wrap.scrollTop = st;
   }
 
-  // 只更新两列计算值，不重写输入框，避免打断正在输入的光标
+  function cashCardHtml(r, cur, sync) {
+    var open = !!cashOpenMap[r.idx];
+    var masked = !cashUnlocked && cashMonthHasSecret(r.v);
+    var inTxt = masked ? '●●●●●●' : signed(r.inc);
+    var netTxt = masked ? '●●●●●●' : signed(r.net);
+    var netCls = masked ? ' masked' : (r.net < 0 ? ' neg' : '');
+    var balCls = r.bal < 0 ? ' neg' : '';
+    return '<article class="cm' + (r.idx === cur ? ' is-cur' : '') + (open ? ' is-open' : '') + '" data-i="' + r.idx + '">' +
+      '<button type="button" class="cm-head" data-cash-toggle="' + r.idx + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="cmBody' + r.idx + '">' +
+        '<span class="cm-when"><b>第 ' + (r.idx + 1) + ' 期</b><i>' + r.d + '</i>' + (r.idx === cur ? '<em class="cm-cur-tag">当期</em>' : '') + '</span>' +
+        '<span class="cm-stats">' +
+          '<span class="cm-stat in"><i>收</i><b data-cell="inSum"' + (masked ? ' class="masked"' : '') + '>' + inTxt + '</b></span>' +
+          '<span class="cm-stat out"><i>支</i><b data-cell="outSum">' + signed(r.exp) + '</b></span>' +
+          '<span class="cm-stat net"><i>净</i><b data-cell="net" class="' + netCls.trim() + '">' + netTxt + '</b></span>' +
+          '<span class="cm-stat bal"><i>余</i><b data-cell="bal" class="' + balCls.trim() + '">' + signed(r.bal) + '</b></span>' +
+        '</span>' +
+        '<span class="cm-caret" aria-hidden="true"></span>' +
+      '</button>' +
+      '<div class="cm-body" id="cmBody' + r.idx + '"' + (open ? '' : ' hidden') + '>' +
+        '<div class="cm-sec"><span class="cm-tag in">收</span><div class="cm-fields in">' + cashFieldsHtml(r, 'in', sync) + '</div></div>' +
+        '<div class="cm-sec"><span class="cm-tag out">支</span><div class="cm-fields out">' + cashFieldsHtml(r, 'out', sync) + '</div></div>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function renderCashLedger() {
+    var rows = cashRows();
+    ensureCashYear(rows);
+    var cur = currentCashIndex(rows);
+    var sync = !!state.cash.loanSync;
+    var visible = cashVisibleRows(rows);
+
+    var sel = $('cashYear');
+    if (sel) {
+      var years = cashYears();
+      if (sel.options.length !== years.length) {
+        sel.innerHTML = years.map(function (y) { return '<option value="' + y + '">' + y + ' 年</option>'; }).join('');
+      }
+      if (sel.value !== cashYear) sel.value = cashYear;
+      var yi = years.indexOf(cashYear);
+      if ($('cashYearPrev')) $('cashYearPrev').disabled = yi <= 0;
+      if ($('cashYearNext')) $('cashYearNext').disabled = yi >= years.length - 1;
+    }
+
+    $('cashLedgerBody').innerHTML = visible.map(function (r) { return cashCardHtml(r, cur, sync); }).join('');
+    updateCashToggleAll(visible);
+    renderCashYearSum(rows);
+  }
+
+  function updateCashToggleAll(visible) {
+    var btn = $('cashToggleAll');
+    if (!btn) return;
+    visible = visible || cashVisibleRows(cashRows());
+    var allOpen = visible.length > 0 && visible.every(function (r) { return !!cashOpenMap[r.idx]; });
+    btn.textContent = allOpen ? '收起全部' : '展开全部';
+    btn.setAttribute('aria-pressed', allOpen ? 'true' : 'false');
+  }
+
+  function renderCashYearSum(rows) {
+    var box = $('cashYearSum');
+    if (!box) return;
+    rows = rows || cashRows();
+    var visible = cashVisibleRows(rows);
+    if (!visible.length) { box.textContent = '—'; return; }
+    var inc = 0, exp = 0, net = 0, bal = 0, secret = false;
+    visible.forEach(function (r) {
+      inc += r.inc; exp += r.exp; net += r.net; bal = r.bal;
+      if (!secret && cashMonthHasSecret(r.v)) secret = true;
+    });
+    var masked = !cashUnlocked && secret;
+    box.innerHTML = '<span><b>' + esc(cashYear) + ' 年</b> · ' + visible.length + ' 期</span>' +
+      '<span>收入 ' + (masked ? '●●●●●●' : signed(round2(inc))) + '</span>' +
+      '<span>支出 ' + signed(round2(exp)) + '</span>' +
+      '<span>结余 ' + (masked ? '●●●●●●' : signed(round2(net))) + '</span>' +
+      '<span>年末余额 ' + signed(round2(bal)) + '</span>';
+  }
+
+  function setCashYear(y) {
+    var years = cashYears();
+    y = String(y);
+    if (years.indexOf(y) < 0) return;
+    cashYear = y;
+    var rows = cashRows();
+    cashOpenMap = {};
+    var idx = cashDefaultOpenIdx(rows);
+    if (idx >= 0) cashOpenMap[idx] = true;
+    renderCashLedger();
+    renderCashTotals(rows);
+  }
+
+  function stepCashYear(delta) {
+    var years = cashYears();
+    var i = years.indexOf(cashYear);
+    if (i < 0) i = 0;
+    var n = i + delta;
+    if (n < 0 || n >= years.length) return;
+    setCashYear(years[n]);
+  }
+
+  function setCashCardOpen(idx, open) {
+    idx = Number(idx);
+    if (open) cashOpenMap[idx] = true; else delete cashOpenMap[idx];
+    var card = $('cashLedgerBody').querySelector('.cm[data-i="' + idx + '"]');
+    if (!card) return null;
+    card.classList.toggle('is-open', !!open);
+    var body = card.querySelector('.cm-body');
+    if (body) body.hidden = !open;
+    var head = card.querySelector('.cm-head');
+    if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    updateCashToggleAll();
+    return card;
+  }
+
+  function toggleCashCard(idx) {
+    setCashCardOpen(idx, !cashOpenMap[Number(idx)]);
+  }
+
+  function toggleAllCashCards() {
+    var visible = cashVisibleRows(cashRows());
+    if (!visible.length) return;
+    var allOpen = visible.every(function (r) { return !!cashOpenMap[r.idx]; });
+    if (allOpen) visible.forEach(function (r) { delete cashOpenMap[r.idx]; });
+    else visible.forEach(function (r) { cashOpenMap[r.idx] = true; });
+    renderCashLedger();
+    toast(allOpen ? '已收起 ' + cashYear + ' 年全部月份' : '已展开 ' + cashYear + ' 年全部 ' + visible.length + ' 期明细');
+  }
+
+  // 只更新汇总与计算值，不重写输入框，避免打断正在输入的光标
   function refreshCashCalc() {
     var rows = cashRows();
-    var trs = $('cashLedgerBody').children;
-    for (var i = 0; i < rows.length && i < trs.length; i++) {
-      var netEl = trs[i].querySelector('[data-cell="net"]');
-      var balEl = trs[i].querySelector('[data-cell="bal"]');
+    var cards = $('cashLedgerBody').querySelectorAll('.cm[data-i]');
+    for (var k = 0; k < cards.length; k++) {
+      var card = cards[k];
+      var row = rows[Number(card.getAttribute('data-i'))];
+      if (!row) continue;
+      var masked = !cashUnlocked && cashMonthHasSecret(row.v);
+      var inEl = card.querySelector('[data-cell="inSum"]');
+      var outEl = card.querySelector('[data-cell="outSum"]');
+      var netEl = card.querySelector('[data-cell="net"]');
+      var balEl = card.querySelector('[data-cell="bal"]');
+      if (inEl) {
+        inEl.textContent = masked ? '●●●●●●' : signed(row.inc);
+        inEl.classList.toggle('masked', masked);
+      }
+      if (outEl) outEl.textContent = signed(row.exp);
       if (netEl) {
-        netEl.textContent = signed(rows[i].net);
-        netEl.className = 'c-net' + (rows[i].net < 0 ? ' neg' : '');
+        netEl.textContent = masked ? '●●●●●●' : signed(row.net);
+        netEl.className = (masked ? 'masked' : '') + (!masked && row.net < 0 ? ' neg' : '');
       }
       if (balEl) {
-        balEl.textContent = signed(rows[i].bal);
-        balEl.className = 'c-bal' + (rows[i].bal < 0 ? ' neg' : '');
+        balEl.textContent = signed(row.bal);
+        balEl.className = row.bal < 0 ? 'neg' : '';
       }
     }
+    renderCashYearSum(rows);
     renderCashTotals(rows);
   }
 
@@ -2163,8 +2350,9 @@
     $('cashRange').textContent = firstRow.d.slice(0, 7) + ' ~ ' + lastRow.d.slice(0, 7);
     $('cashRangeSub').textContent = '共 ' + rows.length + ' 期 · 每月 20 日记账 · ' + CASH_COLS.length + ' 个字段';
     $('lockLabel').textContent = cashUnlocked ? '锁定金额' : '解锁金额';
-    $('cashLedgerNote').textContent = '共 ' + rows.length + ' 条 · ' + rows[0].d + ' 至 ' + rows[rows.length - 1].d +
-      ' · ' + CASH_COLS.length + ' 个字段';
+    var vis = cashVisibleRows(rows);
+    $('cashLedgerNote').textContent = '共 ' + rows.length + ' 条 · ' + CASH_COLS.length + ' 个字段' +
+      (vis.length ? ' · 当前 ' + cashYear + ' 年 ' + vis.length + ' 期' : '');
 
     var hasRecs = !!(state.loanRecords && state.loanRecords.length);
     var recMonths = hasRecs ? Object.keys(planFromRecords(state.loanRecords)).length : 0;
@@ -2219,14 +2407,6 @@
     syncCashFill();
     renderCashLedger();
     renderCashTotals();
-  }
-
-  function scrollCashToCurrent() {
-    var wrap = $('cashLedgerWrap');
-    if (!wrap) return;
-    var tr = $('cashLedgerBody').querySelector('tr.cur');
-    if (!tr) return;
-    wrap.scrollTop = Math.max(0, tr.offsetTop - 44);
   }
 
   // 收入取正、支出取负（输入正数会自动转负）
@@ -2297,6 +2477,18 @@
     e.preventDefault();
     var f = el.getAttribute('data-f');
     var nextIdx = Number(el.getAttribute('data-i')) + 1;
+    var rows = cashRows();
+    if (nextIdx >= rows.length) return;
+    var nextYear = rows[nextIdx].d.slice(0, 4);
+    if (nextYear !== cashYear) {
+      cashYear = nextYear;
+      cashOpenMap = {};
+      cashOpenMap[nextIdx] = true;
+      renderCashLedger();
+      renderCashTotals(rows);
+    } else if (!cashOpenMap[nextIdx]) {
+      setCashCardOpen(nextIdx, true);
+    }
     var next = $('cashLedgerBody').querySelector('input[data-i="' + nextIdx + '"][data-f="' + f + '"]');
     if (next) { next.focus(); next.select(); }
   }
@@ -3425,13 +3617,7 @@
 
     if (name === 'home') renderHome();
     else if (name === 'loans') renderLoans();
-    else if (name === 'cash') {
-      renderCash();
-      if (!cashFilledOnce) {
-        cashFilledOnce = true;
-        setTimeout(scrollCashToCurrent, 40);
-      }
-    }
+    else if (name === 'cash') renderCash();
     else if (name === 'report') renderReport();
     else if (name === 'calendar') renderCalendar();
     else if (isSet) { /* 设置分类页已在上面渲染 */ }
@@ -3659,15 +3845,13 @@
       el.addEventListener('change', h);
     });
 
-    document.querySelectorAll('[data-cf]').forEach(function (el) {
-      el.addEventListener('input', onCashFillInput);
-      el.addEventListener('change', onCashFillChange);
-    });
-
     $('btnCashFill').addEventListener('click', applyCashFillToAll);
     $('btnCashFillOpen').addEventListener('click', openFill);
     $('fillCancel').addEventListener('click', closeFill);
     $('fillModal').addEventListener('click', function (e) { if (e.target === $('fillModal')) closeFill(); });
+    // 批量填写输入框是动态生成的，统一在弹窗上委托事件
+    $('fillModal').addEventListener('input', onCashFillInput);
+    $('fillModal').addEventListener('change', onCashFillChange);
     $('btnCashReset').addEventListener('click', resetCashDefaults);
     $('chkLoanSync').addEventListener('change', function () { toggleLoanSync(this.checked); });
     $('btnCashLoanFill').addEventListener('click', fillMortgagePlan);
@@ -3676,6 +3860,14 @@
     ledgerBody.addEventListener('input', onCashCellInput);
     ledgerBody.addEventListener('change', onCashCellChange);
     ledgerBody.addEventListener('keydown', onCashCellKeydown);
+    ledgerBody.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-cash-toggle]') : null;
+      if (b) toggleCashCard(b.getAttribute('data-cash-toggle'));
+    });
+    if ($('cashYear')) $('cashYear').addEventListener('change', function () { setCashYear(this.value); });
+    if ($('cashYearPrev')) $('cashYearPrev').addEventListener('click', function () { stepCashYear(-1); });
+    if ($('cashYearNext')) $('cashYearNext').addEventListener('click', function () { stepCashYear(1); });
+    if ($('cashToggleAll')) $('cashToggleAll').addEventListener('click', toggleAllCashCards);
 
     $('btnLock').addEventListener('click', function () {
       if (cashUnlocked) {
@@ -4433,6 +4625,9 @@
   // 记一笔分类直接由现金流字段派生，两边名称与收支类型完全一致
   var REP_IN_PRESETS = CASH_COLS.filter(function (c) { return c.flow === 'in'; }).map(function (c) { return c.name; });
   var REP_OUT_PRESETS = CASH_COLS.filter(function (c) { return c.flow === 'out'; }).map(function (c) { return c.name; });
+  // 已去除的旧分类：历史记录并入「其他收入 / 其他支出」，报表金额不变
+  var REP_REMOVED_IN = { '经营收入': 1, '房租收入': 1, '兼职': 1, '红包礼金': 1 };
+  var REP_REMOVED_OUT = { '居住': 1, '娱乐': 1, '人情往来': 1 };
   var REP_CUSTOM = '__custom__';
   var REP_MAX_IMPORT = 3000;
   var REP_MAX_ROWS = 8000;
@@ -4479,6 +4674,8 @@
       if (!(amount > 0) || amount > 999999999) return;
       var type = normRepType(e.type) || 'out';
       var category = String(e.category == null ? '' : e.category).replace(/\s+/g, ' ').trim().slice(0, 20) || (type === 'in' ? '其他收入' : '其他支出');
+      if (type === 'in' && REP_REMOVED_IN[category]) category = '其他收入';
+      else if (type === 'out' && REP_REMOVED_OUT[category]) category = '其他支出';
       var note = String(e.note == null ? '' : e.note).replace(/\s+/g, ' ').trim().slice(0, 80);
       var id = e.id && /^[A-Za-z0-9-]{4,24}$/.test(e.id) && !seen[e.id] ? e.id : uid();
       seen[id] = 1;
