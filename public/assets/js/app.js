@@ -2172,6 +2172,26 @@
     return n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   }
 
+  // 金额完整展示：字段宽度不足时自动缩小字号，保证不截断、不出现省略号
+  function fitCashAmt(el) {
+    if (!el || !el.clientWidth) return;
+    if (document.activeElement === el) return;
+    el.style.removeProperty('font-size');
+    var fs = parseFloat(window.getComputedStyle(el).fontSize) || 13;
+    var min = 7.5;
+    var guard = 0;
+    while (fs > min && el.scrollWidth > el.clientWidth + 0.5 && guard++ < 60) {
+      fs -= 0.25;
+      el.style.setProperty('font-size', fs.toFixed(2) + 'px', 'important');
+    }
+  }
+
+  function fitCashAmtIn(root) {
+    if (!root || !root.querySelectorAll) return;
+    var list = root.querySelectorAll('.cm-f .cel-in, .cm-stat b');
+    for (var i = 0; i < list.length; i++) fitCashAmt(list[i]);
+  }
+
   function cashFieldsHtml(r, flow, sync) {
     return CASH_COLS.filter(function (c) { return c.flow === flow; }).map(function (col) {
       var v = Number(r.v[col.key]) || 0;
@@ -2179,7 +2199,7 @@
       var linked = col.link === 'loan' && sync;
       var val = masked ? '●●●●●●' : cashAmtText(col, v);
       return '<label class="cm-f"><span>' + esc(col.name) + '</span>' +
-        '<em class="cm-fv' + (masked ? ' is-mask' : '') + '"><i aria-hidden="true">¥</i><input class="cel-in' + (linked ? ' lnk' : '') + '" type="text" inputmode="decimal" autocomplete="off"' +
+        '<em class="cm-fv' + (masked ? ' is-mask' : '') + '"><input class="cel-in' + (linked ? ' lnk' : '') + '" type="text" inputmode="decimal" autocomplete="off"' +
         ' data-i="' + r.idx + '" data-f="' + col.key + '" value="' + val + '"' +
         (masked || linked ? ' readonly' : '') +
         (linked ? ' title="由「我的贷款」还款计划自动同步，取消勾选后可手动填写"' : '') +
@@ -2233,6 +2253,7 @@
 
     $('cashLedgerBody').innerHTML = visible.map(function (r) { return cashCardHtml(r, cur, sync); }).join('');
     updateCashToggleAll(visible);
+    fitCashAmtIn($('cashLedgerBody'));
   }
 
   function updateCashToggleAll(visible) {
@@ -2284,6 +2305,7 @@
     if (body) body.hidden = !open;
     var head = card.querySelector('.cm-head');
     if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) fitCashAmtIn(card);
     updateCashToggleAll();
     return card;
   }
@@ -2328,6 +2350,7 @@
         balEl.textContent = signed(row.bal);
         balEl.className = row.bal < 0 ? 'neg' : '';
       }
+      fitCashAmt(inEl); fitCashAmt(outEl); fitCashAmt(netEl); fitCashAmt(balEl);
     }
     renderCashTotals(rows);
   }
@@ -2445,6 +2468,7 @@
     var v = readCashField(el, col);
     month.v[col.key] = v == null ? 0 : v;
     persist();
+    fitCashAmt(el);
     refreshCashCalc();
   }
 
@@ -2458,17 +2482,20 @@
     if (!month) return;
     var v = Number(month.v[col.key]) || 0;
     el.value = cashAmtText(col, v);
+    fitCashAmt(el);
   }
 
   // 聚焦时去掉千分位，方便直接编辑数字
   function onCashFieldFocus(e) {
     var el = e.target && e.target.closest ? e.target.closest('input[data-f],input[data-cf]') : null;
     if (!el || el.readOnly) return;
+    el.style.removeProperty('font-size');
     var raw = String(el.value || '').replace(/,/g, '').trim();
     if (raw === '' || raw === '●●●●●●') return;
     var v = Number(raw);
     if (!isFinite(v)) return;
     el.value = String(v);
+    fitCashAmt(el);
   }
 
   // 失焦时恢复千分位格式
@@ -2483,6 +2510,7 @@
       var c2 = cashCol(el.getAttribute('data-cf'));
       if (c2) el.value = cashAmtText(c2, Number(state.cash.defaults[c2.key]) || 0);
     }
+    fitCashAmt(el);
   }
 
   function onCashCellKeydown(e) {
@@ -6770,6 +6798,7 @@
     // 窗口跨过手机断点时：桌面端不显示手机端「我的」总览页
     var wasMobile = isMobileUI();
     window.addEventListener('resize', function () {
+      fitCashAmtIn($('cashLedgerBody'));
       var now = isMobileUI();
       if (now === wasMobile) return;
       wasMobile = now;
