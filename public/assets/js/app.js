@@ -82,18 +82,15 @@
   // 字段顺序即台账分组顺序，与报表「记一笔」的分类一一对应：先收入后支出，支出统一存负值
   var CASH_COLS = [
     { key: 'salary', name: '工资', flow: 'in', secret: true },
-    { key: 'bonusExtra', name: '奖金', flow: 'in' },
     { key: 'bonus', name: '年终奖', flow: 'in', secret: true },
     { key: 'invest', name: '投资理财', flow: 'in' },
     { key: 'reimburse', name: '报销', flow: 'in' },
     { key: 'subsidy', name: '补贴', flow: 'in' },
     { key: 'otherIn', name: '其他收入', flow: 'in' },
-    { key: 'dining', name: '餐饮', flow: 'out' },
     { key: 'transport', name: '交通', flow: 'out' },
     { key: 'shopping', name: '购物', flow: 'out' },
     { key: 'mortgage', name: '房贷', flow: 'out', link: 'loan' },
     { key: 'utility', name: '水电燃气', flow: 'out' },
-    { key: 'telecom', name: '通讯', flow: 'out' },
     { key: 'medical', name: '医疗健康', flow: 'out' },
     { key: 'child', name: '子女教育', flow: 'out' },
     { key: 'carIns', name: '保险', flow: 'out' },
@@ -104,8 +101,8 @@
 
   // 已从台账与报表中去除的旧字段：读取旧数据时并入「其他收入 / 其他支出」，总额不变、不再单独展示
   var CASH_LEGACY_MAP = {
-    business: 'otherIn', rent: 'otherIn', parttime: 'otherIn', gift: 'otherIn',
-    housing: 'otherOut', entertain: 'otherOut', socialGift: 'otherOut'
+    business: 'otherIn', rent: 'otherIn', parttime: 'otherIn', gift: 'otherIn', bonusExtra: 'otherIn',
+    housing: 'otherOut', entertain: 'otherOut', socialGift: 'otherOut', dining: 'otherOut', telecom: 'otherOut'
   };
 
   function cashDates() {
@@ -132,7 +129,7 @@
       mortgage: -6618, daily: -4500, social: -1800, carIns: -400,
       child: -2500, transport: -800, medical: -400, otherOut: -300,
       // 其余与报表记账分类互通的字段：默认 0
-      bonusExtra: 0, reimburse: 0, dining: 0, shopping: 0, utility: 0, telecom: 0
+      reimburse: 0, shopping: 0, utility: 0
     };
   }
 
@@ -2111,8 +2108,17 @@
   }
 
   function cashVisibleRows(rows) {
-    if (!cashYear) return rows;
-    return rows.filter(function (r) { return r.d.slice(0, 4) === cashYear; });
+    var list = cashYear ? rows.filter(function (r) { return r.d.slice(0, 4) === cashYear; }) : rows.slice();
+    // 当前月份置顶显示：即便当前是年末 12 月，也排在该年第一条并默认展开
+    if (list.length > 1) {
+      var cur = currentCashIndex(rows);
+      var pos = -1;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].idx === cur) { pos = i; break; }
+      }
+      if (pos > 0) list.unshift(list.splice(pos, 1)[0]);
+    }
+    return list;
   }
 
   // 默认展开：该年份里离「当前期」最近的那一期（过去年份取 12 月，未来年份取 1 月）
@@ -2184,23 +2190,23 @@
     var open = !!cashOpenMap[r.idx];
     var masked = !cashUnlocked && cashMonthHasSecret(r.v);
     var inTxt = masked ? '●●●●●●' : signed(r.inc);
-    var netTxt = masked ? '●●●●●●' : signed(r.net);
-    var netCls = masked ? ' masked' : (r.net < 0 ? ' neg' : '');
-    var balCls = r.bal < 0 ? ' neg' : '';
+    // 净现金流不隐藏金额，只有收入合计（含工资/年终奖）与敏感字段本身在锁定状态下遮罩
+    var netCls = r.net < 0 ? 'neg' : '';
+    var balCls = r.bal < 0 ? 'neg' : '';
     return '<article class="cm' + (r.idx === cur ? ' is-cur' : '') + (open ? ' is-open' : '') + '" data-i="' + r.idx + '">' +
       '<button type="button" class="cm-head" data-cash-toggle="' + r.idx + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="cmBody' + r.idx + '">' +
-        '<span class="cm-when"><b>第 ' + (r.idx + 1) + ' 期</b><i>' + r.d + '</i>' + (r.idx === cur ? '<em class="cm-cur-tag">当期</em>' : '') + '</span>' +
+        '<span class="cm-when"><b>' + r.d + '</b>' + (r.idx === cur ? '<em class="cm-cur-tag">当期</em>' : '') + '</span>' +
         '<span class="cm-stats">' +
-          '<span class="cm-stat in"><i>收</i><b data-cell="inSum"' + (masked ? ' class="masked"' : '') + '>' + inTxt + '</b></span>' +
-          '<span class="cm-stat out"><i>支</i><b data-cell="outSum">' + signed(r.exp) + '</b></span>' +
-          '<span class="cm-stat net"><i>净</i><b data-cell="net" class="' + netCls.trim() + '">' + netTxt + '</b></span>' +
-          '<span class="cm-stat bal"><i>余</i><b data-cell="bal" class="' + balCls.trim() + '">' + signed(r.bal) + '</b></span>' +
+          '<span class="cm-stat in"><i>收入</i><b data-cell="inSum"' + (masked ? ' class="masked"' : '') + '>' + inTxt + '</b></span>' +
+          '<span class="cm-stat out"><i>支出</i><b data-cell="outSum">' + signed(r.exp) + '</b></span>' +
+          '<span class="cm-stat net"><i>净额</i><b data-cell="net" class="' + netCls + '">' + signed(r.net) + '</b></span>' +
+          '<span class="cm-stat bal"><i>余额</i><b data-cell="bal" class="' + balCls + '">' + signed(r.bal) + '</b></span>' +
         '</span>' +
         '<span class="cm-caret" aria-hidden="true"></span>' +
       '</button>' +
       '<div class="cm-body" id="cmBody' + r.idx + '"' + (open ? '' : ' hidden') + '>' +
-        '<div class="cm-sec"><span class="cm-tag in">收</span><div class="cm-fields in">' + cashFieldsHtml(r, 'in', sync) + '</div></div>' +
-        '<div class="cm-sec"><span class="cm-tag out">支</span><div class="cm-fields out">' + cashFieldsHtml(r, 'out', sync) + '</div></div>' +
+        '<div class="cm-sec"><div class="cm-sec-head"><span class="cm-tag in">收入</span><b>收入明细</b><i>' + CASH_COLS.filter(function (c) { return c.flow === 'in'; }).length + ' 项</i></div><div class="cm-fields in">' + cashFieldsHtml(r, 'in', sync) + '</div></div>' +
+        '<div class="cm-sec"><div class="cm-sec-head"><span class="cm-tag out">支出</span><b>支出明细</b><i>' + CASH_COLS.filter(function (c) { return c.flow === 'out'; }).length + ' 项</i></div><div class="cm-fields out">' + cashFieldsHtml(r, 'out', sync) + '</div></div>' +
       '</div>' +
     '</article>';
   }
@@ -2226,7 +2232,6 @@
 
     $('cashLedgerBody').innerHTML = visible.map(function (r) { return cashCardHtml(r, cur, sync); }).join('');
     updateCashToggleAll(visible);
-    renderCashYearSum(rows);
   }
 
   function updateCashToggleAll(visible) {
@@ -2236,25 +2241,6 @@
     var allOpen = visible.length > 0 && visible.every(function (r) { return !!cashOpenMap[r.idx]; });
     btn.textContent = allOpen ? '收起全部' : '展开全部';
     btn.setAttribute('aria-pressed', allOpen ? 'true' : 'false');
-  }
-
-  function renderCashYearSum(rows) {
-    var box = $('cashYearSum');
-    if (!box) return;
-    rows = rows || cashRows();
-    var visible = cashVisibleRows(rows);
-    if (!visible.length) { box.textContent = '—'; return; }
-    var inc = 0, exp = 0, net = 0, bal = 0, secret = false;
-    visible.forEach(function (r) {
-      inc += r.inc; exp += r.exp; net += r.net; bal = r.bal;
-      if (!secret && cashMonthHasSecret(r.v)) secret = true;
-    });
-    var masked = !cashUnlocked && secret;
-    box.innerHTML = '<span><b>' + esc(cashYear) + ' 年</b> · ' + visible.length + ' 期</span>' +
-      '<span>收入 ' + (masked ? '●●●●●●' : signed(round2(inc))) + '</span>' +
-      '<span>支出 ' + signed(round2(exp)) + '</span>' +
-      '<span>结余 ' + (masked ? '●●●●●●' : signed(round2(net))) + '</span>' +
-      '<span>年末余额 ' + signed(round2(bal)) + '</span>';
   }
 
   function setCashYear(y) {
@@ -2326,15 +2312,14 @@
       }
       if (outEl) outEl.textContent = signed(row.exp);
       if (netEl) {
-        netEl.textContent = masked ? '●●●●●●' : signed(row.net);
-        netEl.className = (masked ? 'masked' : '') + (!masked && row.net < 0 ? ' neg' : '');
+        netEl.textContent = signed(row.net);
+        netEl.className = row.net < 0 ? 'neg' : '';
       }
       if (balEl) {
         balEl.textContent = signed(row.bal);
         balEl.className = row.bal < 0 ? 'neg' : '';
       }
     }
-    renderCashYearSum(rows);
     renderCashTotals(rows);
   }
 
@@ -2345,14 +2330,13 @@
     var r = rows[i];
 
     $('cashBalance').innerHTML = signed(r.bal) + '<span class="unit">元</span>';
-    $('cashBalanceSub').textContent = '截至 ' + r.d + ' · 第 ' + (r.idx + 1) + ' 期';
+    $('cashBalanceSub').textContent = '截至 ' + r.d;
     var firstRow = rows[0], lastRow = rows[rows.length - 1];
     $('cashRange').textContent = firstRow.d.slice(0, 7) + ' ~ ' + lastRow.d.slice(0, 7);
     $('cashRangeSub').textContent = '共 ' + rows.length + ' 期 · 每月 20 日记账 · ' + CASH_COLS.length + ' 个字段';
     $('lockLabel').textContent = cashUnlocked ? '锁定金额' : '解锁金额';
     var vis = cashVisibleRows(rows);
-    $('cashLedgerNote').textContent = '共 ' + rows.length + ' 条 · ' + CASH_COLS.length + ' 个字段' +
-      (vis.length ? ' · 当前 ' + cashYear + ' 年 ' + vis.length + ' 期' : '');
+    $('cashLedgerNote').textContent = (cashYear || '') + ' 年 ' + vis.length + ' 个月 · 共 ' + rows.length + ' 期 · ' + CASH_COLS.length + ' 个字段';
 
     var hasRecs = !!(state.loanRecords && state.loanRecords.length);
     var recMonths = hasRecs ? Object.keys(planFromRecords(state.loanRecords)).length : 0;
@@ -4626,8 +4610,8 @@
   var REP_IN_PRESETS = CASH_COLS.filter(function (c) { return c.flow === 'in'; }).map(function (c) { return c.name; });
   var REP_OUT_PRESETS = CASH_COLS.filter(function (c) { return c.flow === 'out'; }).map(function (c) { return c.name; });
   // 已去除的旧分类：历史记录并入「其他收入 / 其他支出」，报表金额不变
-  var REP_REMOVED_IN = { '经营收入': 1, '房租收入': 1, '兼职': 1, '红包礼金': 1 };
-  var REP_REMOVED_OUT = { '居住': 1, '娱乐': 1, '人情往来': 1 };
+  var REP_REMOVED_IN = { '经营收入': 1, '房租收入': 1, '兼职': 1, '红包礼金': 1, '奖金': 1 };
+  var REP_REMOVED_OUT = { '居住': 1, '娱乐': 1, '人情往来': 1, '餐饮': 1, '通讯': 1 };
   var REP_CUSTOM = '__custom__';
   var REP_MAX_IMPORT = 3000;
   var REP_MAX_ROWS = 8000;
@@ -5337,7 +5321,7 @@
     var rows = [
       ['日期', '类型', '分类', '金额', '备注'],
       [ym + '-01', '收入', '工资', 12000, '示例：本月工资（请替换为实际金额）'],
-      [ym + '-05', '支出', '餐饮', 38.5, '示例：午餐（可删除）'],
+      [ym + '-05', '支出', '购物', 38.5, '示例：超市采购（可删除）'],
       [ym + '-12', '支出', '交通', 12, '示例：地铁（可删除）'],
       [ym + '-20', '支出', '房贷', 6618.32, '示例：本月房贷（可删除）']
     ];
@@ -5346,7 +5330,7 @@
       ['1. 表头共 5 列：日期 / 类型 / 分类 / 金额 / 备注，请不要改动第一行表头文字。'],
       ['2. 日期：推荐 YYYY-MM-DD（如 ' + ym + '-20）；也支持 2026/12/20、2026.12.20、20261220 以及 Excel 日期格式。'],
       ['3. 类型：只能填「收入」或「支出」（也支持 收 / 支、in / out）。'],
-      ['4. 分类：可自由填写，如 工资、奖金、餐饮、交通、购物、房贷、医疗、教育等；留空时按「其他收入 / 其他支出」处理。'],
+      ['4. 分类：可自由填写，如 工资、年终奖、交通、购物、房贷、医疗、教育等；留空时按「其他收入 / 其他支出」处理。'],
       ['5. 金额：填正数即可，单位元，最多两位小数；不需要写正负号。'],
       ['6. 备注：选填，最多 60 字。'],
       ['7. 表中前几行为示例数据，正式导入前请替换或删除；可一次导入多个月份，系统会按月份自动汇总。'],

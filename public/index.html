@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>个人资金台账管家 · 房贷 / 现金流</title>
-<script src="/assets/js/boot.js?v=1.5.1.11"></script>
-<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.11">
+<script src="/assets/js/boot.js?v=1.5.1.12"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=1.5.1.12">
 <meta name="theme-color" content="#c3412a">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -510,7 +510,6 @@
     <div class="page-head">
       <div>
         <h2>我的现金流</h2>
-        <p>2024-05-20 起每月 20 日一条记录（2024-05 至 2026-11 历史月份仅计入工资 7706 元/月），收入记正值、支出记负值，19 个字段按年份分组展示、点开月份即可一屏看全全部字段，与「报表」记一笔按月份实时互通，净现金流与余额自动滚动</p>
       </div>
       <div class="hd-actions">
         <button class="btn primary" type="button" id="btnCashFillOpen">批量填写月度金额</button>
@@ -549,13 +548,12 @@
           <select class="cy-sel" id="cashYear" aria-label="选择年份"></select>
           <button class="cy-btn" type="button" id="cashYearNext" aria-label="下一年">›</button>
         </div>
-        <span class="cash-year-sum" id="cashYearSum">—</span>
         <button class="btn ghost cash-toggle-all" type="button" id="cashToggleAll" aria-pressed="false">展开全部</button>
       </div>
       <div class="cash-board" id="cashLedgerWrap">
         <div class="cash-list" id="cashLedgerBody"></div>
       </div>
-      <p class="table-note">收入为正值、支出为负值；「收」为当月收入合计、「支」为当月支出合计、「净」为月净现金流、「余」为月末现金流余额（上月余额 ＋ 本月净现金流，首期从 0 起算）。按年份查看，点月份标题展开/收起全部字段，点「展开全部」可一次展开整年明细；在「报表 → 记一笔」保存的收入或支出会按记账日期所在月份实时写入对应字段，修改或删除记录会同步回冲；勾选上方同步后「房贷」由贷款还款计划自动写入（只读），否则可手动填写。回车可跳到下一期同列继续填。</p>
+      <p class="table-note">收入为正值、支出为负值；卡片上「收入 / 支出 / 净额 / 余额」为当月四项汇总，净额＝收入−支出，余额＝上月余额＋本月净额（首期从 0 起算）。点月份标题展开或收起全部字段，点「展开全部」可一次展开整年明细；当前月份固定排在第一条并默认展开；在「报表 → 记一笔」保存的收入或支出会按记账日期所在月份实时写入对应字段，修改或删除记录会同步回冲；勾选上方同步后「房贷」由贷款还款计划自动写入（只读），否则可手动填写。回车可跳到下一期同列继续填。</p>
     </section>
   </section>
 
@@ -1238,6 +1236,6 @@
   </div>
 </div>
 
-<script src="/assets/js/app.js?v=1.5.1.11"></script>
+<script src="/assets/js/app.js?v=1.5.1.12"></script>
 </body>
 </html>
