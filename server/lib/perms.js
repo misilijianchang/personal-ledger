@@ -12,7 +12,7 @@ const LOCKED_MENUS = ['home', 'settings'];
 const BTN_KEYS = [
   'btnSample', 'btnTemplate', 'btnImport', 'btnBackup', 'btnExportCsv',
   'btnLoanTemplate', 'btnLoanFromCalc', 'btnLoanImport',
-  'btnCashReset', 'btnCashFillOpen',
+  'btnCashReset', 'btnCashFillOpen', 'btnCashLoanFill',
   'calBulkOpen', 'btnSetPwd', 'btnLogout'
 ];
 

@@ -275,7 +275,7 @@
   var PERM_BTN_KEYS = [
     'btnSample', 'btnTemplate', 'btnImport', 'btnBackup', 'btnExportCsv',
     'btnLoanTemplate', 'btnLoanFromCalc', 'btnLoanImport',
-    'btnCashReset', 'btnCashFillOpen',
+    'btnCashReset', 'btnCashFillOpen', 'btnCashLoanFill',
     'calBulkOpen', 'btnSetPwd', 'btnLogout'
   ];
 
@@ -1530,6 +1530,7 @@
   var loginMode = 'login';
 
   var cashYear = '';
+  var cashYearPicked = false; // 默认当年只展示当月及之后；手动选年后展示整年 12 个月
   var cashOpenMap = {};
 
   function cashCol(key) {
@@ -2109,7 +2110,17 @@
 
   function cashVisibleRows(rows) {
     var list = cashYear ? rows.filter(function (r) { return r.d.slice(0, 4) === cashYear; }) : rows.slice();
-    // 当前月份置顶显示：即便当前是年末 12 月，也排在该年第一条并默认展开
+    // 展示规则：默认当年只显示当月及之后的月份（1 月显示 12 个月、12 月只显示 1 条），
+    // 手动选择年份后显示该年全部 12 个月
+    if (cashYear && !cashYearPicked) {
+      var now = new Date();
+      if (cashYear === String(now.getFullYear())) {
+        var ym = now.getFullYear() + '-' + pad2(now.getMonth() + 1);
+        var fromCur = list.filter(function (r) { return r.d.slice(0, 7) >= ym; });
+        if (fromCur.length) list = fromCur;
+      }
+    }
+    // 当前月份置顶显示
     if (list.length > 1) {
       var cur = currentCashIndex(rows);
       var pos = -1;
@@ -2121,31 +2132,13 @@
     return list;
   }
 
-  // 默认展开：该年份里离「当前期」最近的那一期（过去年份取 12 月，未来年份取 1 月）
-  function cashDefaultOpenIdx(rows) {
-    if (!rows.length) return -1;
-    var cur = currentCashIndex(rows);
-    if (!cashYear) return cur;
-    var first = -1, last = -1;
-    rows.forEach(function (r) {
-      if (r.d.slice(0, 4) !== cashYear) return;
-      if (first < 0) first = r.idx;
-      last = r.idx;
-    });
-    if (first < 0) return -1;
-    if (cur < first) return first;
-    if (cur > last) return last;
-    return cur;
-  }
-
   function ensureCashYear(rows) {
     var years = cashYears();
     if (!cashYear || years.indexOf(cashYear) < 0) {
       var def = rows.length ? rows[currentCashIndex(rows)].d.slice(0, 4) : String(new Date().getFullYear());
       cashYear = years.indexOf(def) >= 0 ? def : years[years.length - 1];
+      cashYearPicked = false;
       cashOpenMap = {};
-      var idx = cashDefaultOpenIdx(rows);
-      if (idx >= 0) cashOpenMap[idx] = true;
     }
     return cashYear;
   }
@@ -2171,18 +2164,26 @@
     }
   }
 
+  // 金额展示：支出按绝对值显示（不显示负号），带千分位、最多两位小数
+  function cashAmtText(col, v) {
+    v = Number(v) || 0;
+    if (!v) return '';
+    var n = col && col.flow === 'out' ? Math.abs(v) : v;
+    return n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  }
+
   function cashFieldsHtml(r, flow, sync) {
     return CASH_COLS.filter(function (c) { return c.flow === flow; }).map(function (col) {
       var v = Number(r.v[col.key]) || 0;
       var masked = col.secret && !cashUnlocked;
       var linked = col.link === 'loan' && sync;
-      var val = masked ? '●●●●●●' : (v === 0 ? '' : String(v));
+      var val = masked ? '●●●●●●' : cashAmtText(col, v);
       return '<label class="cm-f"><span>' + esc(col.name) + '</span>' +
-        '<input class="cel-in' + (linked ? ' lnk' : '') + '" type="text" inputmode="decimal" autocomplete="off"' +
+        '<em class="cm-fv' + (masked ? ' is-mask' : '') + '"><i aria-hidden="true">¥</i><input class="cel-in' + (linked ? ' lnk' : '') + '" type="text" inputmode="decimal" autocomplete="off"' +
         ' data-i="' + r.idx + '" data-f="' + col.key + '" value="' + val + '"' +
         (masked || linked ? ' readonly' : '') +
         (linked ? ' title="由「我的贷款」还款计划自动同步，取消勾选后可手动填写"' : '') +
-        ' placeholder="0" aria-label="' + esc(col.name) + '"></label>';
+        ' placeholder="0" aria-label="' + esc(col.name) + '"></em></label>';
     }).join('');
   }
 
@@ -2248,12 +2249,20 @@
     y = String(y);
     if (years.indexOf(y) < 0) return;
     cashYear = y;
-    var rows = cashRows();
+    cashYearPicked = true;
     cashOpenMap = {};
-    var idx = cashDefaultOpenIdx(rows);
-    if (idx >= 0) cashOpenMap[idx] = true;
+    var rows = cashRows();
     renderCashLedger();
     renderCashTotals(rows);
+  }
+
+  // 点开年份下拉（或重新选择同一年）即切换为该年完整 12 个月
+  function pickCashYearFull() {
+    if (cashYearPicked) return;
+    cashYearPicked = true;
+    cashOpenMap = {};
+    renderCashLedger();
+    renderCashTotals();
   }
 
   function stepCashYear(delta) {
@@ -2331,9 +2340,6 @@
 
     $('cashBalance').innerHTML = signed(r.bal) + '<span class="unit">元</span>';
     $('cashBalanceSub').textContent = '截至 ' + r.d;
-    var firstRow = rows[0], lastRow = rows[rows.length - 1];
-    $('cashRange').textContent = firstRow.d.slice(0, 7) + ' ~ ' + lastRow.d.slice(0, 7);
-    $('cashRangeSub').textContent = '共 ' + rows.length + ' 期 · 每月 20 日记账 · ' + CASH_COLS.length + ' 个字段';
     $('lockLabel').textContent = cashUnlocked ? '锁定金额' : '解锁金额';
     var vis = cashVisibleRows(rows);
     $('cashLedgerNote').textContent = (cashYear || '') + ' 年 ' + vis.length + ' 个月 · 共 ' + rows.length + ' 期 · ' + CASH_COLS.length + ' 个字段';
@@ -2378,11 +2384,11 @@
         var rows = cashRows();
         var cur = rows[currentCashIndex(rows)];
         var pv = cur ? (plan[cur.d.slice(0, 7)] || 0) : 0;
-        el.value = pv ? String(round2(-pv)) : '';
+        el.value = pv ? cashAmtText(col, -pv) : '';
         return;
       }
       var v = Number(d[col.key]) || 0;
-      el.value = masked ? '●●●●●●' : (v === 0 ? '' : String(v));
+      el.value = masked ? '●●●●●●' : cashAmtText(col, v);
     });
     updateFillTip();
   }
@@ -2423,7 +2429,7 @@
     var v = readCashField(el, col);
     if (v == null) { el.value = ''; return; }
     state.cash.defaults[col.key] = v;
-    el.value = v === 0 ? '' : String(v);
+    el.value = cashAmtText(col, v);
     persist();
     updateFillTip();
   }
@@ -2451,7 +2457,32 @@
     var month = state.cash.months[idx];
     if (!month) return;
     var v = Number(month.v[col.key]) || 0;
-    el.value = v === 0 ? '' : String(v);
+    el.value = cashAmtText(col, v);
+  }
+
+  // 聚焦时去掉千分位，方便直接编辑数字
+  function onCashFieldFocus(e) {
+    var el = e.target && e.target.closest ? e.target.closest('input[data-f],input[data-cf]') : null;
+    if (!el || el.readOnly) return;
+    var raw = String(el.value || '').replace(/,/g, '').trim();
+    if (raw === '' || raw === '●●●●●●') return;
+    var v = Number(raw);
+    if (!isFinite(v)) return;
+    el.value = String(v);
+  }
+
+  // 失焦时恢复千分位格式
+  function onCashFieldBlur(e) {
+    var el = e.target && e.target.closest ? e.target.closest('input[data-f],input[data-cf]') : null;
+    if (!el || el.readOnly) return;
+    if (el.getAttribute('data-f')) {
+      var col = cashCol(el.getAttribute('data-f'));
+      var month = state.cash.months[Number(el.getAttribute('data-i'))];
+      if (col && month) el.value = cashAmtText(col, Number(month.v[col.key]) || 0);
+    } else {
+      var c2 = cashCol(el.getAttribute('data-cf'));
+      if (c2) el.value = cashAmtText(c2, Number(state.cash.defaults[c2.key]) || 0);
+    }
   }
 
   function onCashCellKeydown(e) {
@@ -2466,6 +2497,7 @@
     var nextYear = rows[nextIdx].d.slice(0, 4);
     if (nextYear !== cashYear) {
       cashYear = nextYear;
+      cashYearPicked = true;
       cashOpenMap = {};
       cashOpenMap[nextIdx] = true;
       renderCashLedger();
@@ -3836,6 +3868,8 @@
     // 批量填写输入框是动态生成的，统一在弹窗上委托事件
     $('fillModal').addEventListener('input', onCashFillInput);
     $('fillModal').addEventListener('change', onCashFillChange);
+    $('fillModal').addEventListener('focusin', onCashFieldFocus);
+    $('fillModal').addEventListener('focusout', onCashFieldBlur);
     $('btnCashReset').addEventListener('click', resetCashDefaults);
     $('chkLoanSync').addEventListener('change', function () { toggleLoanSync(this.checked); });
     $('btnCashLoanFill').addEventListener('click', fillMortgagePlan);
@@ -3844,11 +3878,19 @@
     ledgerBody.addEventListener('input', onCashCellInput);
     ledgerBody.addEventListener('change', onCashCellChange);
     ledgerBody.addEventListener('keydown', onCashCellKeydown);
+    ledgerBody.addEventListener('focusin', onCashFieldFocus);
+    ledgerBody.addEventListener('focusout', onCashFieldBlur);
     ledgerBody.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-cash-toggle]') : null;
       if (b) toggleCashCard(b.getAttribute('data-cash-toggle'));
     });
-    if ($('cashYear')) $('cashYear').addEventListener('change', function () { setCashYear(this.value); });
+    if ($('cashYear')) {
+      $('cashYear').addEventListener('change', function () { setCashYear(this.value); });
+      $('cashYear').addEventListener('pointerdown', pickCashYearFull);
+      $('cashYear').addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') pickCashYearFull();
+      });
+    }
     if ($('cashYearPrev')) $('cashYearPrev').addEventListener('click', function () { stepCashYear(-1); });
     if ($('cashYearNext')) $('cashYearNext').addEventListener('click', function () { stepCashYear(1); });
     if ($('cashToggleAll')) $('cashToggleAll').addEventListener('click', toggleAllCashCards);
@@ -4286,6 +4328,7 @@
     { key: 'btnLoanImport', name: '导入贷款数据' },
     { key: 'btnCashReset', name: '恢复默认金额' },
     { key: 'btnCashFillOpen', name: '批量填写月度金额' },
+    { key: 'btnCashLoanFill', name: '按还款计划回填' },
     { key: 'calBulkOpen', name: '批量录入日程' },
     { key: 'btnSetPwd', name: '修改密码' },
     { key: 'btnLogout', name: '退出登录' }

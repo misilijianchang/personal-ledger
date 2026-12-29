@@ -20,7 +20,7 @@ public final class Perms {
     public static final List<String> BTN_KEYS = Arrays.asList(
             "btnSample", "btnTemplate", "btnImport", "btnBackup", "btnExportCsv",
             "btnLoanTemplate", "btnLoanFromCalc", "btnLoanImport",
-            "btnCashReset", "btnCashFillOpen",
+            "btnCashReset", "btnCashFillOpen", "btnCashLoanFill",
             "calBulkOpen", "btnSetPwd", "btnLogout");
 
     public static Map<String, Object> empty() {

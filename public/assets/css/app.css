@@ -3836,3 +3836,49 @@ body.booting{overflow:hidden}
   .cm-stats{flex:0 1 auto;grid-template-columns:repeat(4,minmax(104px,132px));justify-content:end}
   .cm-stat{padding:5px 11px}
 }
+
+/* ================= v25：现金流精简 · 默认收起 · 金额展示优化 ================= */
+.cash-hero{grid-template-columns:minmax(0,1fr)}
+.cm-f{
+  display:flex;flex-direction:column;gap:1px;min-width:0;cursor:text;
+  padding:5px 8px 4px;border:1px solid #f4e6db;border-radius:10px;background:#fffdfb;
+  transition:border-color .14s,background .14s,box-shadow .14s;
+}
+.cm-fields.in .cm-f{background:linear-gradient(180deg,#fffbf7 0%,#fdf4ec 100%);border-color:#f7e5d6}
+.cm-fields.out .cm-f{background:linear-gradient(180deg,#f9fcfa 0%,#eef7f2 100%);border-color:#e0efe7}
+.cm-f:hover{border-color:#e6cbb8}
+.cm-f:focus-within{border-color:var(--brand-2);background:#fff;box-shadow:var(--ring)}
+.cm-f > span{font-size:10px;line-height:1.25;font-weight:600;letter-spacing:.02em;color:#9c8878;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-fields.in .cm-f > span{color:#ad6a4c}
+.cm-fields.out .cm-f > span{color:#4f8874}
+.cm-fv{display:flex;align-items:baseline;gap:2px;min-width:0;font-style:normal}
+.cm-fv > i{flex:none;font-style:normal;font-size:10px;font-weight:700;line-height:1;color:#bfa999;transform:translateY(-1px)}
+.cm-fields.in .cm-fv > i{color:#d2a48f}
+.cm-fields.out .cm-fv > i{color:#9cc3b4}
+.cm-f .cel-in{
+  flex:1;width:100%;min-width:0;height:23px;padding:0;margin:0;border:0;border-radius:0;
+  background:transparent;text-align:right;font-size:13px;font-weight:700;line-height:23px;
+  color:#3a2b23;font-variant-numeric:tabular-nums;letter-spacing:0;outline:none;box-shadow:none;
+  transition:color .14s;
+}
+.cm-fields.in .cm-f .cel-in{color:#8f3316}
+.cm-fields.out .cm-f .cel-in{color:#266b58}
+.cm-f .cel-in::placeholder{color:#c6b4a7;font-size:11px;font-weight:500}
+.cm-f .cel-in:hover{border-color:transparent;background:transparent}
+.cm-f .cel-in:focus{border-color:transparent;background:transparent;box-shadow:none}
+.cm-f .cel-in:read-only{background:transparent;color:#8a7a6e;font-weight:600;letter-spacing:.08em}
+.cm-fields.in .cm-f .cel-in:read-only{color:#9b8478}
+.cm-fields.out .cm-f .cel-in:read-only{color:#7d9189}
+.cm-f .cel-in.lnk{background:transparent;color:#b8462a;font-weight:700;letter-spacing:0}
+@media (max-width:1080px){
+  .cm-f{padding:5px 6px 4px;border-radius:9px}
+  .cm-f > span{font-size:9.5px}
+  .cm-f .cel-in{height:24px;font-size:12.5px;line-height:24px}
+  .cm-f .cel-in::placeholder{font-size:10.5px}
+}
+@media (max-width:359px){
+  .cm-f{padding:4px 5px 3px}
+  .cm-f .cel-in{height:22px;font-size:12px;line-height:22px}
+}
+.cm-fv.is-mask > i{display:none}
+.cm-fv.is-mask .cel-in{letter-spacing:.04em;font-size:12px}
